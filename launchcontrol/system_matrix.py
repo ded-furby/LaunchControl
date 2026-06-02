@@ -3,9 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
 
+from .adapters.propnav_adapter import get_propnav_status
 from .hardware_schema import FIELD_HINTS, REQUIRED_FIELDS, check_hardware_readiness
 from .launcher_analysis import LauncherAnalysis, analyze_launcher
-from .profile_values import get_bool, get_float, get_int, get_value
+from .profile_values import get_bool, get_float
 
 
 @dataclass(frozen=True)
@@ -302,16 +303,31 @@ def _simulation_inputs_row(profile: dict[str, Any], missing_by_section: dict[str
 
 
 def _external_stack_row() -> MatrixRow:
+    propnav_status = get_propnav_status()
+    issues = ["Stone Soup, RocketPy, JSBSim, and Open DIS adapters are documented but not implemented."]
+    percent = 35.0
+    status = "Needs Review"
+    next_input = "Drop a propNav TXYZ.OUT file into sample_data/propnav, then choose the next adapter to implement."
+    tests = ["propNav trajectory file detection", "TXYZ parse test", "Replay compatibility test"]
+
+    if propnav_status.loaded:
+        percent = 45.0
+        next_input = "Wire the loaded propNav trajectory into the visual replay layer."
+        tests.append(f"Loaded propNav points: {propnav_status.point_count}")
+        issues.append("propNav trajectory is detected but not yet drawn in the replay canvas.")
+    else:
+        issues.append(propnav_status.message)
+
     return MatrixRow(
         subsystem="External Simulation Stack",
-        complete_percent=20.0,
-        status="Needs Review",
-        blocks=["High quality tracking", "High quality dynamics", "Distributed simulation", "Replay interoperability"],
-        next_input="Choose which optional adapter matters first: Stone Soup, RocketPy, JSBSim, or Open DIS.",
-        why_it_matters="The launcher builder should stay standalone, but optional adapters make the simulation more rigorous later.",
-        required_inputs=["adapter selection", "license review", "dependency install path", "data exchange contract"],
-        tests=["Adapter import test", "Data conversion test", "Replay compatibility test"],
-        issues=["External adapters are documented but not implemented."],
+        complete_percent=percent,
+        status=status,
+        blocks=["High quality tracking", "High quality dynamics", "Distributed simulation", "Trajectory replay"],
+        next_input=next_input,
+        why_it_matters="Optional external stacks make the simulation more rigorous. propNav can provide external trajectory replay data while the launcher profile remains user supplied.",
+        required_inputs=["propNav TXYZ file", "adapter selection", "license review", "data exchange contract"],
+        tests=tests,
+        issues=issues,
     )
 
 
