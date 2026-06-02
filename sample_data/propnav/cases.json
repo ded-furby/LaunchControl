@@ -1,0 +1,36 @@
+{
+  "source_url": "https://gedeschaines.github.io/propNav/",
+  "note": "These are neutral trajectory replay case records. Place matching TXYZ.OUT files in sample_data/propnav to enable replay status.",
+  "cases": [
+    {
+      "case_id": "1240",
+      "expected_file_name": "TXYZ.OUT.1240",
+      "navigation_constant": 4,
+      "target_turn_g": 0
+    },
+    {
+      "case_id": "1243",
+      "expected_file_name": "TXYZ.OUT.1243",
+      "navigation_constant": 4,
+      "target_turn_g": 3
+    },
+    {
+      "case_id": "1246",
+      "expected_file_name": "TXYZ.OUT.1246",
+      "navigation_constant": 4,
+      "target_turn_g": 6
+    },
+    {
+      "case_id": "2130",
+      "expected_file_name": "TXYZ.OUT.2130",
+      "navigation_constant": 3,
+      "target_turn_g": 0
+    },
+    {
+      "case_id": "2230",
+      "expected_file_name": "TXYZ.OUT.2230",
+      "navigation_constant": 3,
+      "target_turn_g": 0
+    }
+  ]
+}
