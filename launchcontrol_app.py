@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from launchcontrol.launcher_builder_gui_with_examples import run_launcher_builder
+from launchcontrol.matrix_builder_gui import run_matrix_builder
 
 
 def main() -> None:
-    run_launcher_builder()
+    run_matrix_builder()
 
 
 if __name__ == "__main__":
