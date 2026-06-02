@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from .asset_catalog import AssetCatalog, VisualAsset, build_asset_name, empty_catalog, find_related_files
+from .builtin_savage_catalog import get_builtin_savage_assets, get_builtin_savage_asset_count
 from .savage_sources import SAVAGE_MISSILE_LAUNCH_INDEX
 
 _X3D_TITLE_RE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
@@ -62,20 +63,34 @@ def _clean_text(value: str) -> str:
 
 def get_savage_catalog_status(directory: str | Path = "sample_data/savage") -> dict[str, object]:
     catalog = build_savage_asset_catalog(directory)
-    if catalog.asset_count == 0:
+    built_in_assets = get_builtin_savage_assets()
+    built_in_count = get_builtin_savage_asset_count()
+    total_count = catalog.asset_count + built_in_count
+
+    if total_count == 0:
         return {
             "loaded": False,
             "asset_count": 0,
+            "local_asset_count": 0,
+            "built_in_asset_count": 0,
             "source_directory": catalog.source_directory,
             "message": "No Savage X3D assets found. Download assets from the Missile Launch Index and place .x3d files into sample_data/savage.",
             "index_url": SAVAGE_MISSILE_LAUNCH_INDEX,
         }
 
+    first_asset = catalog.assets[0].name if catalog.assets else str(built_in_assets[0]["title"])
+    if catalog.asset_count > 0:
+        message = f"Loaded {catalog.asset_count} local Savage X3D visual assets plus {built_in_count} built in extracted catalog assets."
+    else:
+        message = f"Loaded {built_in_count} built in extracted Savage catalog assets. Add local .x3d files to sample_data/savage for full visual asset import."
+
     return {
         "loaded": True,
-        "asset_count": catalog.asset_count,
+        "asset_count": total_count,
+        "local_asset_count": catalog.asset_count,
+        "built_in_asset_count": built_in_count,
         "source_directory": catalog.source_directory,
-        "message": f"Loaded {catalog.asset_count} Savage X3D visual reference assets.",
+        "message": message,
         "index_url": SAVAGE_MISSILE_LAUNCH_INDEX,
-        "first_asset": catalog.assets[0].name,
+        "first_asset": first_asset,
     }
