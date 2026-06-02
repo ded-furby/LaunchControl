@@ -18,10 +18,18 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self.selected_propnav_case: PropNavCase | None = None
         self.selected_propnav_replay: PropNavNamedReplay | None = None
         super().__init__()
+        self._replace_visual_simulation_with_3d_viewer()
         self._add_propnav_simulation_tab()
         self._add_propnav_3d_replay_tab()
         self._refresh_propnav_case_widgets()
-        self.notebook.select(self.propnav_3d_tab)
+        self.notebook.select(self.sim_tab)
+
+    def _replace_visual_simulation_with_3d_viewer(self) -> None:
+        if hasattr(self, "sim_canvas"):
+            self.sim_canvas.grid_remove()
+        self.visual_3d_viewer = PropNav3DViewer(self.sim_tab)
+        self.visual_3d_viewer.grid(row=1, column=0, sticky="nsew", pady=(8, 8))
+        self.sim_status_var.set("Interactive 3D replay ready. Select a propNav case, then rotate, pan, and zoom into the simulated lines.")
 
     def _add_propnav_simulation_tab(self) -> None:
         self.propnav_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
@@ -33,7 +41,7 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         ttk.Label(self.propnav_tab, text="propNav Simulation Selector", style="Header.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(
             self.propnav_tab,
-            text="Select a neutral trajectory case, bind its TXYZ replay file to the 3D Replay tab, and review named missile and target tracks.",
+            text="Select a neutral trajectory case, bind its TXYZ replay file to the Visual Simulation tab, and review named missile and target tracks.",
             style="Subtle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 10))
 
@@ -103,7 +111,7 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         ttk.Label(self.propnav_3d_tab, text="Interactive propNav 3D Replay", style="Header.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(
             self.propnav_3d_tab,
-            text="Left mouse drag rotates. Toolbar pan and zoom let you inspect the simulated lines. Select a case in propNav Simulation to change the replay.",
+            text="Left mouse drag rotates. Mouse wheel zooms. Toolbar pan lets you inspect close areas. Select a case in propNav Simulation to change the replay.",
             style="Subtle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 10))
 
@@ -196,14 +204,22 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self._set_text(self.propnav_source_box, source_text)
 
     def _redraw_3d_replay_if_ready(self) -> None:
-        if not hasattr(self, "propnav_3d_viewer"):
-            return
-        if self.selected_propnav_replay is None:
-            self.propnav_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
-            return
-        self.propnav_3d_viewer.draw_replay(self.selected_propnav_replay)
+        if hasattr(self, "visual_3d_viewer"):
+            if self.selected_propnav_replay is None:
+                self.visual_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
+            else:
+                self.visual_3d_viewer.draw_replay(self.selected_propnav_replay)
+        if hasattr(self, "propnav_3d_viewer"):
+            if self.selected_propnav_replay is None:
+                self.propnav_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
+            else:
+                self.propnav_3d_viewer.draw_replay(self.selected_propnav_replay)
 
     def _redraw_simulation_if_ready(self) -> None:
+        if hasattr(self, "visual_3d_viewer"):
+            if self.selected_propnav_replay is not None:
+                self.visual_3d_viewer.draw_replay(self.selected_propnav_replay)
+            return
         if not hasattr(self, "sim_canvas"):
             return
         if hasattr(self, "sim_state"):
