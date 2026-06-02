@@ -3,13 +3,16 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+from .adapters.propnav_adapter import PropNavTrajectory, load_first_propnav_trajectory
 from .launcher_builder_gui_with_examples import LauncherBuilderGuiWithExamples
 from .system_matrix import SystemMatrix, build_system_matrix
+from .visual_simulation import VisualSimulationState
 
 
 class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
     def __init__(self) -> None:
         self.matrix: SystemMatrix | None = None
+        self.propnav_trajectory: PropNavTrajectory | None = None
         super().__init__()
         self._add_system_matrix_tab()
         self._refresh_all()
@@ -70,6 +73,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
 
     def _refresh_all(self) -> None:
         super()._refresh_all()
+        self.propnav_trajectory = load_first_propnav_trajectory()
         if hasattr(self, "matrix_tree"):
             self.matrix = build_system_matrix(self.profile, self.analysis)
             self._refresh_matrix_widgets()
@@ -117,6 +121,80 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self._set_text(self.matrix_inputs_box, self._lines(row.get("required_inputs", [])))
         self._set_text(self.matrix_tests_box, self._lines(row.get("tests", [])))
         self._set_text(self.matrix_issues_box, self._lines(row.get("issues", [])) or "No issues for this subsystem.")
+
+    def _draw_simulation_scene(self, state: VisualSimulationState) -> None:
+        super()._draw_simulation_scene(state)
+        self._draw_propnav_trajectory_overlay()
+
+    def _draw_propnav_trajectory_overlay(self) -> None:
+        if not hasattr(self, "sim_canvas"):
+            return
+
+        canvas = self.sim_canvas
+        width = max(canvas.winfo_width(), 900)
+        height = max(canvas.winfo_height(), 420)
+        x0 = 60.0
+        y0 = 90.0
+        x1 = float(width - 60)
+        y1 = float(height - 55)
+
+        canvas.create_rectangle(x0, y0, x1, y1, outline="#334155", dash=(4, 3))
+        canvas.create_text(x0 + 10, y0 + 18, anchor="w", fill="#cbd5e1", font=("Segoe UI", 10, "bold"), text="External propNav trajectory replay")
+
+        trajectory = self.propnav_trajectory
+        if trajectory is None or trajectory.point_count == 0:
+            canvas.create_text(
+                x0 + 10,
+                y0 + 42,
+                anchor="w",
+                fill="#94a3b8",
+                text="No TXYZ.OUT file loaded. Drop a propNav trajectory file into sample_data/propnav.",
+            )
+            return
+
+        numeric_points = [point.values for point in trajectory.points if len(point.values) >= 3]
+        if len(numeric_points) < 2:
+            canvas.create_text(
+                x0 + 10,
+                y0 + 42,
+                anchor="w",
+                fill="#fca5a5",
+                text="Loaded propNav file does not have enough numeric columns to draw a trajectory.",
+            )
+            return
+
+        # TXYZ files vary. Use the first two spatial looking columns after an optional time/index column.
+        column_offset = 1 if len(numeric_points[0]) >= 4 else 0
+        xs = [values[column_offset] for values in numeric_points]
+        ys = [values[column_offset + 1] for values in numeric_points]
+
+        min_x = min(xs)
+        max_x = max(xs)
+        min_y = min(ys)
+        max_y = max(ys)
+        span_x = max(max_x - min_x, 1.0)
+        span_y = max(max_y - min_y, 1.0)
+
+        def map_point(raw_x: float, raw_y: float) -> tuple[float, float]:
+            px = x0 + 20.0 + ((raw_x - min_x) / span_x) * ((x1 - x0) - 40.0)
+            py = y1 - 20.0 - ((raw_y - min_y) / span_y) * ((y1 - y0) - 70.0)
+            return px, py
+
+        mapped: list[float] = []
+        for raw_x, raw_y in zip(xs, ys):
+            px, py = map_point(raw_x, raw_y)
+            mapped.extend([px, py])
+
+        if len(mapped) >= 4:
+            canvas.create_line(*mapped, fill="#a78bfa", width=2)
+
+        start_x, start_y = map_point(xs[0], ys[0])
+        end_x, end_y = map_point(xs[-1], ys[-1])
+        canvas.create_oval(start_x - 5, start_y - 5, start_x + 5, start_y + 5, fill="#22c55e", outline="")
+        canvas.create_oval(end_x - 5, end_y - 5, end_x + 5, end_y + 5, fill="#f97316", outline="")
+        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=f"{trajectory.source_path}  |  {trajectory.point_count} points  |  {trajectory.column_count} columns")
+        canvas.create_text(start_x + 8, start_y, anchor="w", fill="#bbf7d0", text="start")
+        canvas.create_text(end_x + 8, end_y, anchor="w", fill="#fed7aa", text="end")
 
     @staticmethod
     def _lines(value: object) -> str:
