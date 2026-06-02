@@ -1,0 +1,48 @@
+{
+  "name": "Training Range Controller",
+  "description": "Default fictional controller for the local visual simulator.",
+  "data_points": [
+    "time",
+    "sensor.x",
+    "sensor.y",
+    "sensor.detected",
+    "track.x",
+    "track.y",
+    "track.quality",
+    "track.age",
+    "gate.ready",
+    "sequence.state",
+    "vehicle.x",
+    "vehicle.y"
+  ],
+  "nodes": [
+    {
+      "id": "sensor",
+      "title": "Sensor Input",
+      "data_points": ["sensor.x", "sensor.y", "sensor.detected"],
+      "ready_when": {"sensor.detected": true}
+    },
+    {
+      "id": "tracker",
+      "title": "Tracker",
+      "data_points": ["track.x", "track.y", "track.quality", "track.age"],
+      "thresholds": {"track.age": {"gte": 3}}
+    },
+    {
+      "id": "gate",
+      "title": "Decision Gate",
+      "data_points": ["gate.ready", "track.quality"],
+      "ready_when": {"gate.ready": true}
+    },
+    {
+      "id": "sequence",
+      "title": "Sequence Controller",
+      "data_points": ["sequence.state"]
+    },
+    {
+      "id": "vehicle",
+      "title": "Vehicle Sim",
+      "data_points": ["vehicle.x", "vehicle.y"]
+    }
+  ]
+}
