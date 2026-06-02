@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+
+#FILE:  xpm2mp4
+#DATE:  20 OCT 2023
+#AUTH:  G. E. Deschaines
+#DESC:  Converts a sequence of XPM files to JPEG files and merges
+#       the JPEG files into a MP4 video file.
+
+#NOTE:  Requires ffmpeg and the ImageMagick convert program.
+
+# Get list of XPM files.
+
+XPM_LIST=(`ls *.xpm`)
+if [ "${#XPM_LIST[*]}" == "0" ]
+then
+  echo "error:  No XPM files in present working directory."
+  exit -1
+fi
+
+# Convert each XMP file into a JPEG file.
+
+JPG_LIST=""
+for FILE in ${XPM_LIST[@]}
+do
+  NAME=${FILE%.xpm}
+  echo "converting:  $FILE"
+  convert $FILE $NAME.jpg
+  JPG_LIST="$JPG_LIST $NAME.jpg"
+done
+
+# Merge all JPEG files into MP4 video file.
+
+FPS=`grep "img_FPS" ../src/threeD.c | gawk '{ print gensub(";","",1,$5) }'`
+
+SYSNAM=`uname -a`
+
+if [ "${SYSNAM%% *}" == "Linux" ] && [ -e  /usr/bin/ffmpeg ]
+then
+  echo "Creating MP4 video:  img_anim.mp4 @ 25 fps"
+  /usr/bin/ffmpeg -loglevel error -f image2 -framerate ${FPS} -i ./img_%04d.jpg -r 25 -vcodec libx264 -b:v 8000k -crf 18 -pix_fmt yuv420p ./img_anim.mp4
+  exit 0
+fi
+
+if [ "${SYSNAM%%_*}" == "CYGWIN" ] && [ -e  /usr/bin/ffmpeg ]
+then
+  echo "Creating MP4 video:  img_anim.mp4 @ 25 fps"
+  /usr/bin/ffmpeg -loglevel error -f image2 -framerate ${FPS} -i ./img_%04d.jpg -r 25 -vcodec mpeg4 -b:v 8000k -crf 18 -pix_fmt yuv420p ./img_anim.mp4
+  exit 0
+fi
+
+echo "Could not find ffmpeg to create ./img_anim.mp4 file."
+exit 0
+
