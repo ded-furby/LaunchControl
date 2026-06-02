@@ -1,21 +1,70 @@
 # LaunchControl
 
+<p align="center">
+  <img alt="LaunchControl" src="https://img.shields.io/badge/LaunchControl-v0.1.0-7c3aed?style=for-the-badge">
+  <img alt="Status" src="https://img.shields.io/badge/status-first%20release%20candidate-0ea5e9?style=for-the-badge">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Help Wanted" src="https://img.shields.io/badge/help%20wanted-data%20validation-16a34a?style=for-the-badge">
+</p>
+
+<p align="center">
+  <img alt="3D Replay" src="https://img.shields.io/badge/interactive-3D%20replay-f97316?style=flat-square">
+  <img alt="System Matrix" src="https://img.shields.io/badge/system-readiness%20matrix-22c55e?style=flat-square">
+  <img alt="propNav" src="https://img.shields.io/badge/propNav-TXYZ%20replay-a855f7?style=flat-square">
+  <img alt="Not Operational" src="https://img.shields.io/badge/scope-non%20operational%20simulation-ef4444?style=flat-square">
+</p>
+
+> **LaunchControl is an early local simulation builder. It is useful, but it is missing verified data. Contributor review is needed.**
+
 LaunchControl is a local launcher focused simulation builder, readiness matrix, and interactive propNav trajectory replay viewer.
 
 The project helps users define a launcher hardware profile, see what information is missing, review system readiness, and inspect simulated trajectory replay data in an interactive 3D view. The simulator does not guess user hardware values. The user must enter the required data before the launcher profile can be treated as complete.
 
-## First release
+---
 
-Current release candidate:
+## Current status
+
+<table>
+  <tr>
+    <td><b>Release</b></td>
+    <td><code>v0.1.0</code></td>
+  </tr>
+  <tr>
+    <td><b>Primary feature</b></td>
+    <td>Launcher profile builder plus interactive propNav 3D replay</td>
+  </tr>
+  <tr>
+    <td><b>Biggest gap</b></td>
+    <td>Verified input data and field validation rules</td>
+  </tr>
+  <tr>
+    <td><b>Best way to help</b></td>
+    <td>Review the open help wanted issues</td>
+  </tr>
+</table>
+
+## Help wanted
+
+This project needs people who can help turn the current simulator into something more useful.
+
+Open help requests:
+
+1. [Define the minimum simulation data set](https://github.com/DeerSpotter/LaunchControl/issues/1)
+2. [Validate TXYZ column mappings for propNav replay files](https://github.com/DeerSpotter/LaunchControl/issues/2)
+3. [Improve interactive 3D replay controls](https://github.com/DeerSpotter/LaunchControl/issues/3)
+4. [Add verified example profiles](https://github.com/DeerSpotter/LaunchControl/issues/4)
+5. [Document propNav and threeD source assumptions](https://github.com/DeerSpotter/LaunchControl/issues/5)
+
+Good first contribution types:
 
 ```text
-v0.1.0
-```
-
-Release theme:
-
-```text
-Launcher profile builder plus interactive propNav 3D replay
+field lists
+unit definitions
+example profiles
+TXYZ column maps
+3D viewer usability fixes
+source documentation
+validation rules
 ```
 
 ## What is implemented
@@ -201,6 +250,20 @@ propNav trajectory files
 Sensor display event batches
 ```
 
+## Missing data checklist
+
+The project still needs verified answers for:
+
+| Area | Needed |
+|---|---|
+| Profile fields | Required versus optional fields |
+| Units | Unit system and conversion rules |
+| Validation | Acceptable min and max values |
+| TXYZ files | Verified column maps |
+| Replay viewer | Better camera and inspection controls |
+| Examples | Clean fictional example profiles |
+| Source audit | propNav and threeD file purpose notes |
+
 ## Sensor display events
 
 Neutral sensor display events can be loaded from:
@@ -221,7 +284,7 @@ python -m pytest
 
 This repository is intended for:
 
-1. Local simulated launcher architecture studies.
+1. Local simulated architecture studies.
 2. Hardware profile completeness checks.
 3. Educational GUI visualization.
 4. User defined controller data points.
@@ -262,6 +325,27 @@ Original research stack:
 External archive workflow:
 
 [external_archives/README.md](external_archives/README.md)
+
+Release notes:
+
+[docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
+
+## Suggested topics
+
+Use these GitHub repository topics:
+
+```text
+simulation
+tkinter
+python
+matplotlib
+3d-visualization
+trajectory-replay
+propnav
+system-matrix
+readiness-checker
+help-wanted
+```
 
 ## Important note
 
