@@ -2,15 +2,20 @@ from __future__ import annotations
 
 import json
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 
+from .adapters.propnav_adapter import parse_txyz_file
 from .adapters.propnav_cases import PropNavCase, get_propnav_cases
+from .adapters.propnav_tracks import PropNavNamedReplay, parse_named_propnav_file
 from .matrix_builder_gui import MatrixFirstLauncherGui
 
 
 class PropNavSimulationGui(MatrixFirstLauncherGui):
     def __init__(self) -> None:
         self.propnav_cases: list[PropNavCase] = []
+        self.selected_propnav_case: PropNavCase | None = None
+        self.selected_propnav_replay: PropNavNamedReplay | None = None
         super().__init__()
         self._add_propnav_simulation_tab()
         self._refresh_propnav_case_widgets()
@@ -26,7 +31,7 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         ttk.Label(self.propnav_tab, text="propNav Simulation Selector", style="Header.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(
             self.propnav_tab,
-            text="Select a neutral trajectory case, check whether its TXYZ replay file is present, and review what the case can actually provide.",
+            text="Select a neutral trajectory case, bind its TXYZ replay file to the Visual Simulation tab, and review named missile and target tracks.",
             style="Subtle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 10))
 
@@ -60,14 +65,14 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         detail_frame.columnconfigure(2, weight=1)
 
         ttk.Label(detail_frame, text="Case assumptions", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(detail_frame, text="Useful for", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(detail_frame, text="Named tracks", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
         ttk.Label(detail_frame, text="Still missing", style="PanelTitle.TLabel").grid(row=0, column=2, sticky="w")
 
         self.propnav_assumptions_box = self._build_dark_text(detail_frame, 8)
-        self.propnav_useful_box = self._build_dark_text(detail_frame, 8)
+        self.propnav_tracks_box = self._build_dark_text(detail_frame, 8)
         self.propnav_missing_box = self._build_dark_text(detail_frame, 8)
         self.propnav_assumptions_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
-        self.propnav_useful_box.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 0))
+        self.propnav_tracks_box.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 0))
         self.propnav_missing_box.grid(row=1, column=2, sticky="ew", padx=(6, 0), pady=(5, 0))
 
         lower_frame = ttk.Frame(self.propnav_tab, style="Matrix.TFrame")
@@ -130,6 +135,16 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
     def _show_propnav_case(self, case: PropNavCase) -> None:
         data = case.to_dict()
         status = data["trajectory_status"]
+        self.selected_propnav_case = case
+        self.selected_propnav_replay = None
+
+        if bool(status["available"]):
+            replay_path = Path(str(status["path"]))
+            self.propnav_trajectory = parse_txyz_file(replay_path)
+            self.selected_propnav_replay = parse_named_propnav_file(replay_path)
+            if hasattr(self, "sim_canvas"):
+                self._draw_simulation_scene(self.sim_state)
+
         replay_text = (
             f"Case ID: {case.case_id}\n"
             f"Title: {case.title}\n"
@@ -140,16 +155,52 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
             f"Column count: {status['column_count']}\n\n"
             f"Message:\n{status['message']}"
         )
+        if "searched_dirs" in status:
+            replay_text += "\n\nSearched folders:\n" + self._lines(status["searched_dirs"])
+
         source_text = (
             f"Project source:\n{case.source_url}\n\n"
-            f"Local expected replay file:\n{status['path']}"
+            f"Selected local replay file:\n{status['path']}"
         )
+
+        track_text = self._build_track_summary_text(self.selected_propnav_replay)
+        metadata = dict(data)
+        if self.selected_propnav_replay is not None:
+            metadata["named_replay"] = self.selected_propnav_replay.to_dict()
+
         self._set_text(self.propnav_assumptions_box, self._lines(case.assumptions))
-        self._set_text(self.propnav_useful_box, self._lines(case.useful_for))
+        self._set_text(self.propnav_tracks_box, track_text)
         self._set_text(self.propnav_missing_box, self._lines(case.still_missing))
         self._set_text(self.propnav_status_box, replay_text)
-        self._set_text(self.propnav_metadata_box, json.dumps(data, indent=2, sort_keys=True))
+        self._set_text(self.propnav_metadata_box, json.dumps(metadata, indent=2, sort_keys=True))
         self._set_text(self.propnav_source_box, source_text)
+
+    @staticmethod
+    def _build_track_summary_text(replay: PropNavNamedReplay | None) -> str:
+        if replay is None:
+            return "No named replay is loaded for the selected case."
+
+        lines: list[str] = []
+        if replay.missile_track is not None:
+            lines.append(f"Missile track: {replay.missile_track.point_count} points from columns {replay.missile_track.source_columns}")
+        else:
+            lines.append("Missile track: not available")
+
+        if replay.target_track is not None:
+            lines.append(f"Target track: {replay.target_track.point_count} points from columns {replay.target_track.source_columns}")
+        else:
+            lines.append("Target track: not available")
+
+        if replay.time_column is not None:
+            lines.append(f"Time column: {replay.time_column}")
+        else:
+            lines.append("Time column: not inferred")
+
+        lines.append("")
+        lines.append("Parser notes:")
+        for note in replay.notes:
+            lines.append("* " + note)
+        return "\n".join(lines)
 
 
 def run_propnav_simulation_builder() -> None:
