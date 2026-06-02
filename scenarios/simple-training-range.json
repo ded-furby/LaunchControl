@@ -1,0 +1,11 @@
+{
+  "name": "simple fictional training range",
+  "steps": 30,
+  "dt": 1.0,
+  "sensor_noise": 0.75,
+  "missed_detection_period": 8,
+  "track_confirm_after": 5,
+  "quality_threshold": 0.78,
+  "countdown_steps": 3,
+  "seed": 7
+}
