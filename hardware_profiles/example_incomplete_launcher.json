@@ -1,0 +1,70 @@
+{
+  "name": "Example Incomplete Launcher Profile",
+  "description": "Example user hardware profile. The simulator should identify missing launcher data before allowing a full run.",
+  "sections": {
+    "launcher_frame": {
+      "frame_type": "trailer mounted training launcher",
+      "stowed_length_in": "",
+      "stowed_width_in": "",
+      "stowed_height_in": "",
+      "gross_weight_lb": "",
+      "center_of_gravity_x_in": "",
+      "center_of_gravity_y_in": "",
+      "center_of_gravity_z_in": ""
+    },
+    "launch_interface": {
+      "rail_or_tube_count": "4",
+      "interface_type": "user defined rail interface",
+      "azimuth_travel_deg": "",
+      "elevation_min_deg": "",
+      "elevation_max_deg": "",
+      "mechanical_stop_present": ""
+    },
+    "actuation": {
+      "elevation_actuator_type": "electric linear actuator",
+      "elevation_actuator_force_lb": "",
+      "stroke_in": "",
+      "extension_time_sec": "",
+      "brake_or_hold_method": "",
+      "manual_override_method": ""
+    },
+    "power": {
+      "primary_voltage_vdc": "24",
+      "peak_current_a": "",
+      "average_current_a": "",
+      "backup_power_available": "",
+      "estimated_runtime_min": ""
+    },
+    "controller": {
+      "controller_type": "industrial controller",
+      "io_voltage_vdc": "24",
+      "digital_input_count": "",
+      "digital_output_count": "",
+      "analog_input_count": "",
+      "communication_bus": "",
+      "update_rate_hz": ""
+    },
+    "sensors": {
+      "elevation_feedback_type": "",
+      "azimuth_feedback_type": "",
+      "stowed_switch_present": "",
+      "deployed_switch_present": "",
+      "door_or_cover_sensor_present": "",
+      "fault_feedback_present": ""
+    },
+    "safety_interlocks": {
+      "emergency_stop_present": "",
+      "safe_arm_state_defined": "",
+      "inhibit_inputs_defined": "",
+      "operator_confirm_required": "",
+      "maintenance_lockout_defined": ""
+    },
+    "simulation_inputs": {
+      "time_step_sec": "0.5",
+      "command_latency_ms": "",
+      "actuator_response_delay_ms": "",
+      "sensor_noise_percent": "",
+      "fault_injection_enabled": ""
+    }
+  }
+}
