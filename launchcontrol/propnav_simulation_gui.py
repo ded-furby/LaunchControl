@@ -20,7 +20,6 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         super().__init__()
         self._replace_visual_simulation_with_3d_viewer()
         self._add_propnav_simulation_tab()
-        self._add_propnav_3d_replay_tab()
         self._refresh_propnav_case_widgets()
         self.notebook.select(self.sim_tab)
 
@@ -29,7 +28,13 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
             self.sim_canvas.grid_remove()
         self.visual_3d_viewer = PropNav3DViewer(self.sim_tab)
         self.visual_3d_viewer.grid(row=1, column=0, sticky="nsew", pady=(8, 8))
-        self.sim_status_var.set("Interactive 3D replay ready. Select a propNav case, then rotate, pan, and zoom into the simulated lines.")
+        self.step_button.configure(command=self.visual_3d_viewer.step_once)
+        self.run_button.configure(command=self.visual_3d_viewer.play)
+        self.reset_button.configure(command=self.visual_3d_viewer.reset_replay)
+        self.run_button.configure(text="Play 3D Replay")
+        self.step_button.configure(text="Step 3D Replay")
+        self.reset_button.configure(text="Reset 3D Replay")
+        self.sim_status_var.set("Interactive 3D replay ready. Select a propNav case, then press Play 3D Replay, rotate, pan, and zoom into the simulated lines.")
 
     def _add_propnav_simulation_tab(self) -> None:
         self.propnav_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
@@ -102,22 +107,6 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self.propnav_source_box = self._build_dark_text(self.propnav_tab, 4)
         self.propnav_source_box.grid(row=6, column=0, sticky="nsew", pady=(5, 0))
 
-    def _add_propnav_3d_replay_tab(self) -> None:
-        self.propnav_3d_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
-        self.notebook.insert(3, self.propnav_3d_tab, text="3D Replay")
-        self.propnav_3d_tab.columnconfigure(0, weight=1)
-        self.propnav_3d_tab.rowconfigure(2, weight=1)
-
-        ttk.Label(self.propnav_3d_tab, text="Interactive propNav 3D Replay", style="Header.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(
-            self.propnav_3d_tab,
-            text="Left mouse drag rotates. Mouse wheel zooms. Toolbar pan lets you inspect close areas. Select a case in propNav Simulation to change the replay.",
-            style="Subtle.TLabel",
-        ).grid(row=1, column=0, sticky="w", pady=(2, 10))
-
-        self.propnav_3d_viewer = PropNav3DViewer(self.propnav_3d_tab)
-        self.propnav_3d_viewer.grid(row=2, column=0, sticky="nsew")
-
     def _refresh_all(self) -> None:
         super()._refresh_all()
         if hasattr(self, "propnav_case_tree"):
@@ -169,9 +158,8 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
             self.propnav_trajectory = parse_txyz_file(replay_path)
             self.selected_propnav_replay = parse_named_propnav_file(replay_path)
             self._redraw_simulation_if_ready()
-            self._redraw_3d_replay_if_ready()
         else:
-            self._redraw_3d_replay_if_ready()
+            self._redraw_simulation_if_ready()
 
         replay_text = (
             f"Case ID: {case.case_id}\n"
@@ -203,34 +191,13 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self._set_text(self.propnav_metadata_box, json.dumps(metadata, indent=2, sort_keys=True))
         self._set_text(self.propnav_source_box, source_text)
 
-    def _redraw_3d_replay_if_ready(self) -> None:
-        if hasattr(self, "visual_3d_viewer"):
-            if self.selected_propnav_replay is None:
-                self.visual_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
-            else:
-                self.visual_3d_viewer.draw_replay(self.selected_propnav_replay)
-        if hasattr(self, "propnav_3d_viewer"):
-            if self.selected_propnav_replay is None:
-                self.propnav_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
-            else:
-                self.propnav_3d_viewer.draw_replay(self.selected_propnav_replay)
-
     def _redraw_simulation_if_ready(self) -> None:
-        if hasattr(self, "visual_3d_viewer"):
-            if self.selected_propnav_replay is not None:
-                self.visual_3d_viewer.draw_replay(self.selected_propnav_replay)
+        if not hasattr(self, "visual_3d_viewer"):
             return
-        if not hasattr(self, "sim_canvas"):
+        if self.selected_propnav_replay is None:
+            self.visual_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
             return
-        if hasattr(self, "sim_state"):
-            self._draw_simulation_scene(self.sim_state)
-            return
-        if hasattr(self, "visual_state"):
-            self._draw_simulation_scene(self.visual_state)
-            return
-        if hasattr(self, "simulation_state"):
-            self._draw_simulation_scene(self.simulation_state)
-            return
+        self.visual_3d_viewer.draw_replay(self.selected_propnav_replay)
 
     @staticmethod
     def _build_track_summary_text(replay: PropNavNamedReplay | None) -> str:
