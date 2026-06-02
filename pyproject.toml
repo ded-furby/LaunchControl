@@ -3,7 +3,10 @@ name = "launchcontrol"
 version = "0.1.0"
 description = "Educational synthetic launch control style simulator."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
