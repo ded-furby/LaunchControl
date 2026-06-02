@@ -8,6 +8,7 @@ from .assets.savage_importer import get_savage_catalog_status
 from .hardware_schema import FIELD_HINTS, REQUIRED_FIELDS, check_hardware_readiness
 from .launcher_analysis import LauncherAnalysis, analyze_launcher
 from .profile_values import get_bool, get_float
+from .sensor_event_loader import get_sensor_event_status
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def build_system_matrix(profile: dict[str, Any], analysis: LauncherAnalysis | No
         _state_machine_row(profile, launcher_analysis, missing_by_section),
         _faults_row(profile, launcher_analysis, missing_by_section),
         _simulation_inputs_row(profile, missing_by_section),
+        _sensor_display_events_row(),
         _visual_asset_library_row(),
         _external_stack_row(),
         _reporting_row(launcher_analysis),
@@ -300,6 +302,41 @@ def _simulation_inputs_row(profile: dict[str, Any], missing_by_section: dict[str
         why_it_matters="Simulation inputs define timing, delays, noise, and fault behavior so results have known assumptions.",
         required_inputs=_fields("simulation_inputs"),
         tests=["Time step check", "Latency check", "Noise check", "Fault injection setting check"],
+        issues=issues,
+    )
+
+
+def _sensor_display_events_row() -> MatrixRow:
+    status_data = get_sensor_event_status()
+    loaded = bool(status_data["loaded"])
+    measurement_count = int(status_data["measurement_count"])
+    track_count = int(status_data["track_count"])
+    issues: list[str] = []
+    percent = 35.0
+    status = "Needs Review"
+    next_input = "Drop neutral sensor display JSON files into sample_data/sensor_events."
+
+    if loaded:
+        percent = 70.0
+        next_input = "Review loaded display events and decide how they should appear in the visualization layer."
+        issues.append("Sensor display events are loaded but not yet drawn in the visualization canvas.")
+    else:
+        issues.append(str(status_data["message"]))
+
+    return MatrixRow(
+        subsystem="Sensor Display Events",
+        complete_percent=percent,
+        status=status,
+        blocks=["Display timeline", "Scenario visualization", "Report traceability"],
+        next_input=next_input,
+        why_it_matters="Neutral sensor display events provide measurement and track records for visualization without changing hardware or control behavior.",
+        required_inputs=["JSON event file", "measurement records", "track display records", "display note"],
+        tests=[
+            "Sensor event folder scan",
+            "JSON schema load",
+            f"Measurement records loaded: {measurement_count}",
+            f"Track display records loaded: {track_count}",
+        ],
         issues=issues,
     )
 
