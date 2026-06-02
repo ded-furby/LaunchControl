@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .propnav_adapter import parse_txyz_file
+from ..external_project_discovery import get_propnav_search_dirs
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ PROPNAV_SAMPLE_CASES: tuple[PropNavCase, ...] = (
             "Verifying the visual replay canvas",
         ],
         still_missing=[
-            "Trajectory file must be placed in sample_data/propnav",
+            "Trajectory file must exist in sample_data/propnav, propNav/out, or threeD/txyz",
             "Coordinate frame and units must be confirmed from the source file context",
             "Launcher hardware values remain user supplied",
         ],
@@ -75,7 +76,7 @@ PROPNAV_SAMPLE_CASES: tuple[PropNavCase, ...] = (
             "Demonstrating how external trajectory assumptions change the visualization",
         ],
         still_missing=[
-            "Trajectory file must be placed in sample_data/propnav",
+            "Trajectory file must exist in sample_data/propnav, propNav/out, or threeD/txyz",
             "Column meaning should be mapped before using values in reports",
             "Launcher hardware values remain user supplied",
         ],
@@ -100,7 +101,7 @@ PROPNAV_SAMPLE_CASES: tuple[PropNavCase, ...] = (
             "Comparing sample cases in the GUI selector",
         ],
         still_missing=[
-            "Trajectory file must be placed in sample_data/propnav",
+            "Trajectory file must exist in sample_data/propnav, propNav/out, or threeD/txyz",
             "Coordinate frame and units must be confirmed from the source file context",
             "Launcher hardware values remain user supplied",
         ],
@@ -125,7 +126,7 @@ PROPNAV_SAMPLE_CASES: tuple[PropNavCase, ...] = (
             "Checking trajectory replay availability status",
         ],
         still_missing=[
-            "Trajectory file must be placed in sample_data/propnav",
+            "Trajectory file must exist in sample_data/propnav, propNav/out, or threeD/txyz",
             "Case family meaning should be reviewed against the source project page",
             "Launcher hardware values remain user supplied",
         ],
@@ -150,7 +151,7 @@ PROPNAV_SAMPLE_CASES: tuple[PropNavCase, ...] = (
             "Checking trajectory replay availability status",
         ],
         still_missing=[
-            "Trajectory file must be placed in sample_data/propnav",
+            "Trajectory file must exist in sample_data/propnav, propNav/out, or threeD/txyz",
             "Case family meaning should be reviewed against the source project page",
             "Launcher hardware values remain user supplied",
         ],
@@ -169,21 +170,28 @@ def get_propnav_case(case_id: str) -> PropNavCase | None:
     return None
 
 
-def get_case_trajectory_path(case_id: str, directory: str | Path = "sample_data/propnav") -> Path:
+def get_case_trajectory_path(case_id: str, directory: str | Path | None = None) -> Path:
     case = get_propnav_case(case_id)
     file_name = case.expected_file_name if case is not None else f"TXYZ.OUT.{case_id}"
-    return Path(directory) / file_name
+    roots = [Path(directory)] if directory is not None else get_propnav_search_dirs()
+    for root in roots:
+        candidate = root / file_name
+        if candidate.exists():
+            return candidate
+    return Path("sample_data/propnav") / file_name
 
 
-def get_case_trajectory_status(case_id: str, directory: str | Path = "sample_data/propnav") -> dict[str, Any]:
+def get_case_trajectory_status(case_id: str, directory: str | Path | None = None) -> dict[str, Any]:
     path = get_case_trajectory_path(case_id, directory)
     if not path.exists():
+        searched = [str(path_item) for path_item in (get_propnav_search_dirs() if directory is None else [Path(directory)])]
         return {
             "available": False,
             "path": str(path),
             "point_count": 0,
             "column_count": 0,
-            "message": "Missing trajectory file.",
+            "searched_dirs": searched,
+            "message": "Missing trajectory file in discovered propNav search folders.",
         }
 
     trajectory = parse_txyz_file(path)
@@ -192,6 +200,7 @@ def get_case_trajectory_status(case_id: str, directory: str | Path = "sample_dat
         "path": str(path),
         "point_count": trajectory.point_count,
         "column_count": trajectory.column_count,
+        "searched_dirs": [str(path_item) for path_item in (get_propnav_search_dirs() if directory is None else [Path(directory)])],
         "message": f"Loaded {trajectory.point_count} points and {trajectory.column_count} columns.",
     }
 
