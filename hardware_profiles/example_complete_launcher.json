@@ -1,0 +1,70 @@
+{
+  "name": "Example Complete Launcher Profile",
+  "description": "Complete fictional data set used to unlock the visual simulator and demonstrate the launcher focused workflow.",
+  "sections": {
+    "launcher_frame": {
+      "frame_type": "trailer mounted training launcher",
+      "stowed_length_in": "210",
+      "stowed_width_in": "96",
+      "stowed_height_in": "132",
+      "gross_weight_lb": "14200",
+      "center_of_gravity_x_in": "104",
+      "center_of_gravity_y_in": "48",
+      "center_of_gravity_z_in": "58"
+    },
+    "launch_interface": {
+      "rail_or_tube_count": "4",
+      "interface_type": "user defined rail interface",
+      "azimuth_travel_deg": "180",
+      "elevation_min_deg": "0",
+      "elevation_max_deg": "70",
+      "mechanical_stop_present": "yes"
+    },
+    "actuation": {
+      "elevation_actuator_type": "electric linear actuator",
+      "elevation_actuator_force_lb": "30000",
+      "stroke_in": "30",
+      "extension_time_sec": "300",
+      "brake_or_hold_method": "powered brake with mechanical holding check",
+      "manual_override_method": "manual service crank represented in model"
+    },
+    "power": {
+      "primary_voltage_vdc": "24",
+      "peak_current_a": "180",
+      "average_current_a": "65",
+      "backup_power_available": "yes",
+      "estimated_runtime_min": "45"
+    },
+    "controller": {
+      "controller_type": "industrial controller",
+      "io_voltage_vdc": "24",
+      "digital_input_count": "32",
+      "digital_output_count": "24",
+      "analog_input_count": "8",
+      "communication_bus": "can bus training network",
+      "update_rate_hz": "20"
+    },
+    "sensors": {
+      "elevation_feedback_type": "absolute encoder",
+      "azimuth_feedback_type": "absolute encoder",
+      "stowed_switch_present": "yes",
+      "deployed_switch_present": "yes",
+      "door_or_cover_sensor_present": "yes",
+      "fault_feedback_present": "yes"
+    },
+    "safety_interlocks": {
+      "emergency_stop_present": "yes",
+      "safe_arm_state_defined": "yes",
+      "inhibit_inputs_defined": "yes",
+      "operator_confirm_required": "yes",
+      "maintenance_lockout_defined": "yes"
+    },
+    "simulation_inputs": {
+      "time_step_sec": "0.5",
+      "command_latency_ms": "100",
+      "actuator_response_delay_ms": "250",
+      "sensor_noise_percent": "1.5",
+      "fault_injection_enabled": "no"
+    }
+  }
+}
