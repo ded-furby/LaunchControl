@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import tkinter as tk
 from tkinter import ttk
 
 from .adapters.propnav_adapter import PropNavTrajectory, load_first_propnav_trajectory
 from .launcher_builder_gui_with_examples import LauncherBuilderGuiWithExamples
+from .library_catalog import LibraryItem, build_loaded_library_items
 from .system_matrix import SystemMatrix, build_system_matrix
 from .visual_simulation import VisualSimulationState
 
@@ -13,9 +15,11 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
     def __init__(self) -> None:
         self.matrix: SystemMatrix | None = None
         self.propnav_trajectory: PropNavTrajectory | None = None
+        self.library_items: list[LibraryItem] = []
         super().__init__()
         self._apply_dashboard_theme()
         self._add_system_matrix_tab()
+        self._add_libraries_tab()
         self._refresh_all()
         self.notebook.select(self.matrix_tab)
 
@@ -125,6 +129,53 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self.matrix_issues_box = self._build_dark_text(self.matrix_tab, 8)
         self.matrix_issues_box.grid(row=6, column=0, sticky="nsew", pady=(5, 0))
 
+    def _add_libraries_tab(self) -> None:
+        self.libraries_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
+        self.notebook.insert(1, self.libraries_tab, text="Libraries")
+        self.libraries_tab.columnconfigure(0, weight=1)
+        self.libraries_tab.rowconfigure(2, weight=1)
+        self.libraries_tab.rowconfigure(5, weight=1)
+
+        ttk.Label(self.libraries_tab, text="Loaded Libraries", style="Header.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.libraries_tab, text="Select local or built in visual assets, trajectory files, and display event batches for review.", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 10))
+
+        self.library_tree = ttk.Treeview(
+            self.libraries_tab,
+            columns=("type", "status", "source"),
+            show="tree headings",
+            height=12,
+        )
+        self.library_tree.heading("#0", text="Name")
+        self.library_tree.heading("type", text="Type")
+        self.library_tree.heading("status", text="Status")
+        self.library_tree.heading("source", text="Source")
+        self.library_tree.column("#0", width=310)
+        self.library_tree.column("type", width=190)
+        self.library_tree.column("status", width=120, anchor="center")
+        self.library_tree.column("source", width=620)
+        self.library_tree.grid(row=2, column=0, sticky="nsew", pady=(0, 12))
+        self.library_tree.bind("<<TreeviewSelect>>", self._on_library_selected)
+        self.library_tree.tag_configure("loaded", background="#0f2f20", foreground="#bbf7d0")
+        self.library_tree.tag_configure("available", background="#102a43", foreground="#bfdbfe")
+        self.library_tree.tag_configure("error", background="#3b1116", foreground="#fecaca")
+        self.library_tree.tag_configure("empty", background="#35250f", foreground="#fde68a")
+
+        detail_frame = ttk.Frame(self.libraries_tab, style="Matrix.TFrame")
+        detail_frame.grid(row=3, column=0, sticky="ew")
+        detail_frame.columnconfigure(0, weight=1)
+        detail_frame.columnconfigure(1, weight=1)
+        ttk.Label(detail_frame, text="Selected library details", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(detail_frame, text="Metadata", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+
+        self.library_detail_box = self._build_dark_text(detail_frame, 8)
+        self.library_metadata_box = self._build_dark_text(detail_frame, 8)
+        self.library_detail_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
+        self.library_metadata_box.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(5, 0))
+
+        ttk.Label(self.libraries_tab, text="Library source paths", style="PanelTitle.TLabel").grid(row=4, column=0, sticky="w", pady=(12, 0))
+        self.library_source_box = self._build_dark_text(self.libraries_tab, 6)
+        self.library_source_box.grid(row=5, column=0, sticky="nsew", pady=(5, 0))
+
     def _build_card(self, parent: ttk.Frame, column: int, title: str, value: tk.StringVar) -> None:
         card = ttk.Frame(parent, padding=12, style="Card.TFrame")
         card.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 6, 0 if column == 2 else 6))
@@ -150,9 +201,12 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
     def _refresh_all(self) -> None:
         super()._refresh_all()
         self.propnav_trajectory = load_first_propnav_trajectory()
+        self.library_items = build_loaded_library_items()
         if hasattr(self, "matrix_tree"):
             self.matrix = build_system_matrix(self.profile, self.analysis)
             self._refresh_matrix_widgets()
+        if hasattr(self, "library_tree"):
+            self._refresh_library_widgets()
 
     def _refresh_matrix_widgets(self) -> None:
         if self.matrix is None:
@@ -184,6 +238,60 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         if data["rows"]:
             self.matrix_tree.selection_set("0")
             self._show_matrix_row(data["rows"][0])
+
+    def _refresh_library_widgets(self) -> None:
+        self.library_tree.delete(*self.library_tree.get_children())
+        for index, item in enumerate(self.library_items):
+            tag = self._library_tag(item.status)
+            self.library_tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                text=item.name,
+                values=(item.library_type, item.status, item.source),
+                tags=(tag,),
+            )
+
+        if self.library_items:
+            self.library_tree.selection_set("0")
+            self._show_library_item(self.library_items[0])
+        else:
+            self._set_text(self.library_detail_box, "No loaded libraries found. Add files to sample_data/savage, sample_data/propnav, or sample_data/sensor_events.")
+            self._set_text(self.library_metadata_box, "{}")
+            self._set_text(self.library_source_box, "sample_data/savage\nsample_data/propnav\nsample_data/sensor_events")
+
+    @staticmethod
+    def _library_tag(status: str) -> str:
+        value = status.upper()
+        if value == "LOADED":
+            return "loaded"
+        if value == "AVAILABLE":
+            return "available"
+        if value == "ERROR":
+            return "error"
+        if value == "EMPTY":
+            return "empty"
+        return "available"
+
+    def _on_library_selected(self, event: object | None = None) -> None:
+        selected = self.library_tree.selection()
+        if not selected:
+            return
+        index = int(selected[0])
+        if index < 0 or index >= len(self.library_items):
+            return
+        self._show_library_item(self.library_items[index])
+
+    def _show_library_item(self, item: LibraryItem) -> None:
+        detail = (
+            f"Name: {item.name}\n"
+            f"Type: {item.library_type}\n"
+            f"Status: {item.status}\n\n"
+            f"Detail:\n{item.detail}"
+        )
+        self._set_text(self.library_detail_box, detail)
+        self._set_text(self.library_metadata_box, json.dumps(item.metadata, indent=2, sort_keys=True))
+        self._set_text(self.library_source_box, item.source)
 
     @staticmethod
     def _status_tag(status: str) -> str:
