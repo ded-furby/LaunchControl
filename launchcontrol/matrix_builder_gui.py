@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .adapters.propnav_adapter import PropNavTrajectory, load_first_propnav_trajectory
+from .adapters.propnav_tracks import PropNavNamedReplay, PropNavTrackPoint, build_named_replay
 from .launcher_builder_gui_with_examples import LauncherBuilderGuiWithExamples
 from .library_catalog import LibraryItem, build_loaded_library_items
 from .system_matrix import SystemMatrix, build_system_matrix
@@ -15,6 +16,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
     def __init__(self) -> None:
         self.matrix: SystemMatrix | None = None
         self.propnav_trajectory: PropNavTrajectory | None = None
+        self.selected_propnav_replay: PropNavNamedReplay | None = None
         self.library_items: list[LibraryItem] = []
         super().__init__()
         self._apply_dashboard_theme()
@@ -218,6 +220,8 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
     def _refresh_all(self) -> None:
         super()._refresh_all()
         self.propnav_trajectory = load_first_propnav_trajectory()
+        if self.propnav_trajectory is not None and self.selected_propnav_replay is None:
+            self.selected_propnav_replay = build_named_replay(self.propnav_trajectory)
         self.library_items = build_loaded_library_items()
         if hasattr(self, "matrix_tree"):
             self.matrix = build_system_matrix(self.profile, self.analysis)
@@ -373,7 +377,12 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         y1 = float(height - 55)
 
         canvas.create_rectangle(x0, y0, x1, y1, outline="#334155", dash=(4, 3))
-        canvas.create_text(x0 + 10, y0 + 18, anchor="w", fill="#cbd5e1", font=("Segoe UI", 10, "bold"), text="External propNav trajectory replay")
+        canvas.create_text(x0 + 10, y0 + 18, anchor="w", fill="#cbd5e1", font=("Segoe UI", 10, "bold"), text="Selected propNav named replay")
+
+        replay = self.selected_propnav_replay
+        if replay is not None and (replay.missile_track is not None or replay.target_track is not None):
+            self._draw_named_replay(canvas, replay, x0, y0, x1, y1)
+            return
 
         trajectory = self.propnav_trajectory
         if trajectory is None or trajectory.point_count == 0:
@@ -382,7 +391,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
                 y0 + 42,
                 anchor="w",
                 fill="#94a3b8",
-                text="No TXYZ.OUT file loaded. Drop a propNav trajectory file into sample_data/propnav.",
+                text="No TXYZ.OUT file loaded. Select an available propNav case or add replay files.",
             )
             return
 
@@ -397,9 +406,47 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
                 text="Loaded propNav file does not contain a clean 2D replay path.",
             )
             return
+        self._draw_single_path(canvas, clean_points, x0, y0, x1, y1, "#a78bfa", "single inferred track")
+        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=f"{trajectory.source_path}  |  raw {trajectory.point_count} points  |  displayed {len(clean_points)} points")
 
-        xs = [point[0] for point in clean_points]
-        ys = [point[1] for point in clean_points]
+    def _draw_named_replay(self, canvas: tk.Canvas, replay: PropNavNamedReplay, x0: float, y0: float, x1: float, y1: float) -> None:
+        tracks: list[tuple[str, list[PropNavTrackPoint], str]] = []
+        if replay.missile_track is not None:
+            tracks.append(("missile", replay.missile_track.points, "#60a5fa"))
+        if replay.target_track is not None:
+            tracks.append(("target", replay.target_track.points, "#f97316"))
+
+        all_points = [(point.x, point.y) for _, points, _ in tracks for point in points]
+        if len(all_points) < 2:
+            canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#fca5a5", text="Named replay exists but does not contain enough x/y points to draw.")
+            return
+
+        for name, points, color in tracks:
+            clean_points = self._clean_track_points([(point.x, point.y) for point in points])
+            self._draw_single_path(canvas, clean_points, x0, y0, x1, y1, color, name, all_points)
+
+        summary = f"{replay.source_path}  |  missile {replay.missile_track.point_count if replay.missile_track else 0} pts  |  target {replay.target_track.point_count if replay.target_track else 0} pts"
+        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=summary)
+        canvas.create_text(x1 - 150, y0 + 18, anchor="w", fill="#60a5fa", text="blue: missile")
+        canvas.create_text(x1 - 150, y0 + 38, anchor="w", fill="#f97316", text="orange: target")
+
+    def _draw_single_path(
+        self,
+        canvas: tk.Canvas,
+        points: list[tuple[float, float]],
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        color: str,
+        label: str,
+        bounds_points: list[tuple[float, float]] | None = None,
+    ) -> None:
+        if len(points) < 2:
+            return
+        bounds = bounds_points if bounds_points is not None else points
+        xs = [point[0] for point in bounds]
+        ys = [point[1] for point in bounds]
         min_x = min(xs)
         max_x = max(xs)
         min_y = min(ys)
@@ -412,26 +459,31 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
             py = y1 - 24.0 - ((raw_y - min_y) / span_y) * ((y1 - y0) - 84.0)
             return px, py
 
-        mapped_pairs = [map_point(raw_x, raw_y) for raw_x, raw_y in clean_points]
+        mapped_pairs = [map_point(raw_x, raw_y) for raw_x, raw_y in points]
         mapped_flat: list[float] = []
         for px, py in mapped_pairs:
             mapped_flat.extend([px, py])
 
         if len(mapped_flat) >= 4:
-            canvas.create_line(*mapped_flat, fill="#a78bfa", width=2, smooth=True)
+            canvas.create_line(*mapped_flat, fill=color, width=2, smooth=True)
 
-        marker_step = max(len(mapped_pairs) // 40, 1)
+        marker_step = max(len(mapped_pairs) // 35, 1)
         for marker_index, (px, py) in enumerate(mapped_pairs[::marker_step]):
             radius = 2 if marker_index % 5 else 3
-            canvas.create_oval(px - radius, py - radius, px + radius, py + radius, fill="#60a5fa", outline="")
+            canvas.create_oval(px - radius, py - radius, px + radius, py + radius, fill=color, outline="")
 
         start_x, start_y = mapped_pairs[0]
         end_x, end_y = mapped_pairs[-1]
         canvas.create_oval(start_x - 6, start_y - 6, start_x + 6, start_y + 6, fill="#22c55e", outline="")
-        canvas.create_oval(end_x - 6, end_y - 6, end_x + 6, end_y + 6, fill="#f97316", outline="")
-        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=f"{trajectory.source_path}  |  raw {trajectory.point_count} points  |  displayed {len(clean_points)} points")
-        canvas.create_text(start_x + 8, start_y, anchor="w", fill="#bbf7d0", text="start")
-        canvas.create_text(end_x + 8, end_y, anchor="w", fill="#fed7aa", text="end")
+        canvas.create_oval(end_x - 6, end_y - 6, end_x + 6, end_y + 6, fill=color, outline="")
+        canvas.create_text(start_x + 8, start_y, anchor="w", fill="#bbf7d0", text=f"{label} start")
+        canvas.create_text(end_x + 8, end_y, anchor="w", fill=color, text=f"{label} end")
+
+    @staticmethod
+    def _clean_track_points(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        points = MatrixFirstLauncherGui._remove_duplicate_points(points)
+        points = MatrixFirstLauncherGui._remove_large_jump_points(points)
+        return MatrixFirstLauncherGui._downsample_points(points, 260)
 
     @staticmethod
     def _extract_clean_trajectory_points(numeric_points: list[tuple[float, ...]]) -> list[tuple[float, float]]:
@@ -446,9 +498,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
             if any(len(values) <= max(x_index, y_index) for values in numeric_points):
                 continue
             points = [(values[x_index], values[y_index]) for values in numeric_points]
-            points = MatrixFirstLauncherGui._remove_duplicate_points(points)
-            points = MatrixFirstLauncherGui._remove_large_jump_points(points)
-            points = MatrixFirstLauncherGui._downsample_points(points, 260)
+            points = MatrixFirstLauncherGui._clean_track_points(points)
             if len(points) < 2:
                 continue
             xs = [point[0] for point in points]
