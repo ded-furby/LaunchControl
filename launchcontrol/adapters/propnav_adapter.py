@@ -4,6 +4,8 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
 
+from ..external_project_discovery import get_propnav_search_dirs
+
 
 @dataclass(frozen=True)
 class PropNavPoint:
@@ -79,14 +81,15 @@ def parse_txyz_file(path: str | Path) -> PropNavTrajectory:
     )
 
 
-def find_propnav_trajectories(directory: str | Path = "sample_data/propnav") -> list[Path]:
-    root = Path(directory)
-    if not root.exists():
-        return []
-
+def find_propnav_trajectories(directory: str | Path | None = None) -> list[Path]:
+    roots = [Path(directory)] if directory is not None else get_propnav_search_dirs()
     matches: list[Path] = []
-    for pattern in ("TXYZ.OUT*", "*.out", "*.OUT", "*.txt", "*.csv"):
-        matches.extend(sorted(root.glob(pattern)))
+
+    for root in roots:
+        if not root.exists():
+            continue
+        for pattern in ("TXYZ.OUT*", "*.out", "*.OUT", "*.txt", "*.csv"):
+            matches.extend(sorted(root.glob(pattern)))
 
     unique: dict[str, Path] = {}
     for path in matches:
@@ -95,7 +98,7 @@ def find_propnav_trajectories(directory: str | Path = "sample_data/propnav") -> 
     return list(unique.values())
 
 
-def load_first_propnav_trajectory(directory: str | Path = "sample_data/propnav") -> PropNavTrajectory | None:
+def load_first_propnav_trajectory(directory: str | Path | None = None) -> PropNavTrajectory | None:
     for path in find_propnav_trajectories(directory):
         trajectory = parse_txyz_file(path)
         if trajectory.point_count > 0:
@@ -103,7 +106,7 @@ def load_first_propnav_trajectory(directory: str | Path = "sample_data/propnav")
     return None
 
 
-def get_propnav_status(directory: str | Path = "sample_data/propnav") -> PropNavStatus:
+def get_propnav_status(directory: str | Path | None = None) -> PropNavStatus:
     trajectory = load_first_propnav_trajectory(directory)
     if trajectory is None:
         return PropNavStatus(
@@ -111,7 +114,7 @@ def get_propnav_status(directory: str | Path = "sample_data/propnav") -> PropNav
             source_path="",
             point_count=0,
             column_count=0,
-            message="No propNav trajectory file found. Drop TXYZ.OUT files into sample_data/propnav.",
+            message="No propNav trajectory file found. Checked sample_data/propnav plus discovered propNav and threeD folders.",
         )
 
     return PropNavStatus(
