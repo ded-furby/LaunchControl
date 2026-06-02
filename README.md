@@ -1,20 +1,41 @@
 # LaunchControl
 
-LaunchControl is an educational research repository for studying how open source simulation projects can be composed into a safe launch control and fire control style architecture.
+LaunchControl is an educational research repository for studying how public simulation ideas can be composed into a safe fictional training simulator.
 
-This repository does not attempt to recreate operational military fire control systems such as C2BMC, THAAD TFCC, Aegis Weapon System, or GMD Fire Control. The goal is to document public, educational, and simulation oriented building blocks that resemble the major layers of those systems at a high level.
+This repository does not attempt to recreate real world control systems. The goal is to document public, educational, and simulation oriented building blocks that resemble high level software layers.
 
 ## What is implemented now
 
 The repository now includes one runnable Python program that combines the safe educational stack into a single toy simulator:
 
 ```text
-synthetic sensor -> tracker -> quality gate -> engagement manager -> launch sequence -> toy vehicle sim -> replay
+synthetic sensor -> tracker -> quality gate -> decision gate -> state machine -> toy vehicle sim -> replay
 ```
 
-The simulator uses fictional coordinates, synthetic measurements, toy timing, and a safe launch sequence state machine.
+The simulator uses fictional coordinates, synthetic measurements, toy timing, and a safe state machine.
 
-## Run
+## Install and Run
+
+This repo is set up like `PDF-Diff-Viewer`: install through the Python project file and run one top level script.
+
+```bash
+uv sync
+uv run launchcontrol_app.py
+```
+
+If you do not want to use uv, run it directly with Python:
+
+```bash
+python launchcontrol_app.py
+```
+
+The app writes the replay file here:
+
+```text
+replay/last-run.json
+```
+
+You can still run the package entry point directly:
 
 ```bash
 python -m launchcontrol --scenario scenarios/simple-training-range.json --replay replay/last-run.json
@@ -30,7 +51,7 @@ python -m pytest
 
 The practical research question is:
 
-Can public open source simulation projects be combined into a clean educational stack that demonstrates the flow from sensor data, to tracking, to engagement logic, to launch sequencing, to interceptor or vehicle simulation?
+Can public open source simulation projects be combined into a clean educational stack that demonstrates the flow from synthetic data, to tracking, to decision logic, to state sequencing, to toy vehicle simulation?
 
 ## Safe scope
 
@@ -45,7 +66,7 @@ This repository is intended for:
 
 This repository is not intended for:
 
-1. Real weapon control.
+1. Real equipment control.
 2. Live targeting.
 3. Live radar or RF operation.
 4. Classified or restricted data.
@@ -56,9 +77,9 @@ This repository is not intended for:
 ```mermaid
 flowchart LR
     A[Sensor simulation] --> B[Track filtering and fusion]
-    B --> C[Engagement management]
-    C --> D[Launch control simulation]
-    D --> E[Vehicle or interceptor dynamics]
+    B --> C[Decision management]
+    C --> D[State sequence simulation]
+    D --> E[Toy vehicle dynamics]
     B --> F[Distributed simulation messages]
     E --> G[Visualization and replay]
     F --> G
@@ -68,11 +89,11 @@ flowchart LR
 
 | Layer | Strong public examples | Use in this repo |
 |---|---|---|
-| Radar and sensor simulation | RadarSimPy | Synthetic radar measurements and detection logic |
+| Radar and sensor simulation | RadarSimPy | Synthetic measurements and detection logic |
 | Tracking and fusion | Stone Soup | Kalman filters, track association, sensor fusion, track management |
-| Vehicle dynamics | RocketPy, JSBSim | Launch trajectory, flight dynamics, vehicle state simulation |
+| Vehicle dynamics | RocketPy, JSBSim | Trajectory, flight dynamics, vehicle state simulation |
 | Guidance concepts | propNav | Simplified proportional navigation study |
-| Engagement management | Skynet IADS, THAAD Simulation | Educational command and engagement logic patterns |
+| Decision management | Skynet IADS, THAAD Simulation | Educational command and scenario logic patterns |
 | Distributed simulation | Open DIS, DCS gRPC | Message exchange, replay, system integration |
 | Simulation host | OpenEaagles, DCS based tooling | Visualization and scenario orchestration concepts |
 
@@ -88,4 +109,4 @@ Program architecture:
 
 ## Important note
 
-The word LaunchControl here means educational launch sequence simulation and command architecture study. It does not mean operational launch authorization, targeting, or weapon employment software.
+LaunchControl here means educational state sequence simulation and command architecture study. It does not mean operational control software.
