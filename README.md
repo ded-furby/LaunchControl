@@ -26,8 +26,6 @@ The app checks the profile and shows exactly what still needs to be figured out.
 
 ## Install and Run
 
-This repo is set up like `PDF-Diff-Viewer`: install through the Python project file and run one top level script.
-
 ```bash
 uv sync
 uv run launchcontrol_app.py
