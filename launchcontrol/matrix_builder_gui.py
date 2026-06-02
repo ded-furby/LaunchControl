@@ -14,23 +14,73 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self.matrix: SystemMatrix | None = None
         self.propnav_trajectory: PropNavTrajectory | None = None
         super().__init__()
+        self._apply_dashboard_theme()
         self._add_system_matrix_tab()
         self._refresh_all()
         self.notebook.select(self.matrix_tab)
 
+    def _apply_dashboard_theme(self) -> None:
+        self.configure(bg="#07111f")
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+
+        style.configure("TFrame", background="#07111f")
+        style.configure("Matrix.TFrame", background="#07111f")
+        style.configure("Panel.TFrame", background="#0f1b2d", borderwidth=1, relief="solid")
+        style.configure("Card.TFrame", background="#101f33", borderwidth=1, relief="solid")
+
+        style.configure("TLabel", background="#07111f", foreground="#dbeafe", font=("Segoe UI", 10))
+        style.configure("Header.TLabel", background="#07111f", foreground="#e0f2fe", font=("Segoe UI", 18, "bold"))
+        style.configure("Subtle.TLabel", background="#07111f", foreground="#8aa4c7", font=("Segoe UI", 10))
+        style.configure("CardTitle.TLabel", background="#101f33", foreground="#93c5fd", font=("Segoe UI", 9, "bold"))
+        style.configure("CardValue.TLabel", background="#101f33", foreground="#f8fafc", font=("Segoe UI", 15, "bold"))
+        style.configure("PanelTitle.TLabel", background="#07111f", foreground="#c4b5fd", font=("Segoe UI", 10, "bold"))
+
+        style.configure("TNotebook", background="#07111f", borderwidth=0)
+        style.configure("TNotebook.Tab", background="#102033", foreground="#93a4bd", padding=(14, 8), font=("Segoe UI", 10, "bold"))
+        style.map("TNotebook.Tab", background=[("selected", "#172b45")], foreground=[("selected", "#f8fafc")])
+
+        style.configure("Treeview", background="#0b1626", fieldbackground="#0b1626", foreground="#dbeafe", borderwidth=0, rowheight=30, font=("Segoe UI", 10))
+        style.configure("Treeview.Heading", background="#172b45", foreground="#e0f2fe", borderwidth=0, font=("Segoe UI", 10, "bold"))
+        style.map("Treeview", background=[("selected", "#1d4ed8")], foreground=[("selected", "#ffffff")])
+
+        style.configure("TButton", background="#172b45", foreground="#e0f2fe", borderwidth=1, padding=(10, 6), font=("Segoe UI", 9, "bold"))
+        style.map("TButton", background=[("active", "#1d4ed8")], foreground=[("active", "#ffffff")])
+
+        style.configure("TProgressbar", background="#38bdf8", troughcolor="#0b1626", borderwidth=0)
+
     def _add_system_matrix_tab(self) -> None:
-        self.matrix_tab = ttk.Frame(self.notebook, padding=10)
+        self.matrix_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
         self.notebook.insert(0, self.matrix_tab, text="System Matrix")
         self.matrix_tab.columnconfigure(0, weight=1)
-        self.matrix_tab.rowconfigure(2, weight=1)
-        self.matrix_tab.rowconfigure(5, weight=1)
+        self.matrix_tab.rowconfigure(3, weight=1)
+        self.matrix_tab.rowconfigure(6, weight=1)
 
-        self.matrix_status_var = tk.StringVar(value="System matrix not loaded")
-        ttk.Label(self.matrix_tab, textvariable=self.matrix_status_var, font=("Segoe UI", 15, "bold")).grid(row=0, column=0, sticky="w")
+        header = ttk.Frame(self.matrix_tab, style="Matrix.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        ttk.Label(header, text="LaunchControl System Matrix", style="Header.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(header, text="Subsystem readiness, data gaps, review status, and source traceability", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 0))
 
         self.matrix_next_action_var = tk.StringVar(value="")
-        ttk.Label(self.matrix_tab, textvariable=self.matrix_next_action_var, wraplength=900).grid(row=1, column=0, sticky="w", pady=(4, 8))
+        ttk.Label(header, textvariable=self.matrix_next_action_var, style="Subtle.TLabel", wraplength=1000).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
+        cards = ttk.Frame(self.matrix_tab, style="Matrix.TFrame")
+        cards.grid(row=1, column=0, sticky="ew", pady=(14, 12))
+        for column in range(3):
+            cards.columnconfigure(column, weight=1)
+
+        self.matrix_ready_var = tk.StringVar(value="not loaded")
+        self.matrix_overall_var = tk.StringVar(value="0%")
+        self.matrix_path_var = tk.StringVar(value="0 items")
+        self._build_card(cards, 0, "SIMULATION STATE", self.matrix_ready_var)
+        self._build_card(cards, 1, "OVERALL MATRIX", self.matrix_overall_var)
+        self._build_card(cards, 2, "OPEN REVIEW ITEMS", self.matrix_path_var)
+
+        ttk.Label(self.matrix_tab, text="Subsystem matrix", style="PanelTitle.TLabel").grid(row=2, column=0, sticky="w")
         self.matrix_tree = ttk.Treeview(
             self.matrix_tab,
             columns=("complete", "status", "next", "blocks"),
@@ -42,34 +92,60 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self.matrix_tree.heading("status", text="Status")
         self.matrix_tree.heading("next", text="Next input")
         self.matrix_tree.heading("blocks", text="Blocks")
-        self.matrix_tree.column("#0", width=210)
-        self.matrix_tree.column("complete", width=90)
-        self.matrix_tree.column("status", width=110)
-        self.matrix_tree.column("next", width=430)
-        self.matrix_tree.column("blocks", width=340)
-        self.matrix_tree.grid(row=2, column=0, sticky="nsew", pady=(4, 10))
+        self.matrix_tree.column("#0", width=225)
+        self.matrix_tree.column("complete", width=95, anchor="center")
+        self.matrix_tree.column("status", width=120, anchor="center")
+        self.matrix_tree.column("next", width=460)
+        self.matrix_tree.column("blocks", width=360)
+        self.matrix_tree.grid(row=3, column=0, sticky="nsew", pady=(5, 12))
         self.matrix_tree.bind("<<TreeviewSelect>>", self._on_matrix_selected)
+        self.matrix_tree.tag_configure("blocked", background="#3b1116", foreground="#fecaca")
+        self.matrix_tree.tag_configure("review", background="#35250f", foreground="#fde68a")
+        self.matrix_tree.tag_configure("ready", background="#0f2f20", foreground="#bbf7d0")
+        self.matrix_tree.tag_configure("neutral", background="#0b1626", foreground="#dbeafe")
 
-        details_frame = ttk.Frame(self.matrix_tab)
-        details_frame.grid(row=3, column=0, sticky="ew")
+        details_frame = ttk.Frame(self.matrix_tab, style="Matrix.TFrame")
+        details_frame.grid(row=4, column=0, sticky="ew")
         details_frame.columnconfigure(0, weight=1)
         details_frame.columnconfigure(1, weight=1)
         details_frame.columnconfigure(2, weight=1)
 
-        ttk.Label(details_frame, text="Why it matters").grid(row=0, column=0, sticky="w")
-        ttk.Label(details_frame, text="Required inputs").grid(row=0, column=1, sticky="w")
-        ttk.Label(details_frame, text="Tests").grid(row=0, column=2, sticky="w")
+        ttk.Label(details_frame, text="Why it matters", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(details_frame, text="Required inputs", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(details_frame, text="Tests", style="PanelTitle.TLabel").grid(row=0, column=2, sticky="w")
 
-        self.matrix_why_box = tk.Text(details_frame, height=7, wrap="word")
-        self.matrix_inputs_box = tk.Text(details_frame, height=7, wrap="word")
-        self.matrix_tests_box = tk.Text(details_frame, height=7, wrap="word")
-        self.matrix_why_box.grid(row=1, column=0, sticky="ew", padx=(0, 5), pady=(4, 0))
-        self.matrix_inputs_box.grid(row=1, column=1, sticky="ew", padx=5, pady=(4, 0))
-        self.matrix_tests_box.grid(row=1, column=2, sticky="ew", padx=(5, 0), pady=(4, 0))
+        self.matrix_why_box = self._build_dark_text(details_frame, 7)
+        self.matrix_inputs_box = self._build_dark_text(details_frame, 7)
+        self.matrix_tests_box = self._build_dark_text(details_frame, 7)
+        self.matrix_why_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
+        self.matrix_inputs_box.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 0))
+        self.matrix_tests_box.grid(row=1, column=2, sticky="ew", padx=(6, 0), pady=(5, 0))
 
-        ttk.Label(self.matrix_tab, text="Issues for selected subsystem").grid(row=4, column=0, sticky="w", pady=(10, 0))
-        self.matrix_issues_box = tk.Text(self.matrix_tab, height=8, wrap="word")
-        self.matrix_issues_box.grid(row=5, column=0, sticky="nsew", pady=(4, 0))
+        ttk.Label(self.matrix_tab, text="Issues for selected subsystem", style="PanelTitle.TLabel").grid(row=5, column=0, sticky="w", pady=(12, 0))
+        self.matrix_issues_box = self._build_dark_text(self.matrix_tab, 8)
+        self.matrix_issues_box.grid(row=6, column=0, sticky="nsew", pady=(5, 0))
+
+    def _build_card(self, parent: ttk.Frame, column: int, title: str, value: tk.StringVar) -> None:
+        card = ttk.Frame(parent, padding=12, style="Card.TFrame")
+        card.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 6, 0 if column == 2 else 6))
+        ttk.Label(card, text=title, style="CardTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(card, textvariable=value, style="CardValue.TLabel").grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+    def _build_dark_text(self, parent: tk.Widget, height: int) -> tk.Text:
+        return tk.Text(
+            parent,
+            height=height,
+            wrap="word",
+            bg="#0b1626",
+            fg="#dbeafe",
+            insertbackground="#e0f2fe",
+            selectbackground="#1d4ed8",
+            selectforeground="#ffffff",
+            relief="flat",
+            padx=10,
+            pady=8,
+            font=("Segoe UI", 10),
+        )
 
     def _refresh_all(self) -> None:
         super()._refresh_all()
@@ -82,12 +158,16 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         if self.matrix is None:
             return
         data = self.matrix.to_dict()
-        ready_text = "ready" if data["simulation_ready"] else "not ready"
-        self.matrix_status_var.set(f"System matrix: {ready_text}  |  {data['overall_percent']}% overall")
+        ready_text = "READY" if data["simulation_ready"] else "NOT READY"
+        self.matrix_ready_var.set(ready_text)
+        self.matrix_overall_var.set(f"{data['overall_percent']}%")
+        self.matrix_path_var.set(f"{len(data['critical_path'])} items")
         self.matrix_next_action_var.set("Next action: " + data["next_action"])
 
         self.matrix_tree.delete(*self.matrix_tree.get_children())
         for index, row in enumerate(data["rows"]):
+            tag = self._status_tag(str(row["status"]))
+            status_text = self._status_text(str(row["status"]))
             self.matrix_tree.insert(
                 "",
                 "end",
@@ -95,14 +175,35 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
                 text=row["subsystem"],
                 values=(
                     f"{row['complete_percent']}%",
-                    row["status"],
+                    status_text,
                     row["next_input"],
                     ", ".join(row["blocks"]),
                 ),
+                tags=(tag,),
             )
         if data["rows"]:
             self.matrix_tree.selection_set("0")
             self._show_matrix_row(data["rows"][0])
+
+    @staticmethod
+    def _status_tag(status: str) -> str:
+        if status == "Blocked":
+            return "blocked"
+        if status == "Needs Review":
+            return "review"
+        if status == "Ready":
+            return "ready"
+        return "neutral"
+
+    @staticmethod
+    def _status_text(status: str) -> str:
+        if status == "Blocked":
+            return "BLOCKED"
+        if status == "Needs Review":
+            return "REVIEW"
+        if status == "Ready":
+            return "READY"
+        return status.upper()
 
     def _on_matrix_selected(self, event: object | None = None) -> None:
         if self.matrix is None:
@@ -163,7 +264,6 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
             )
             return
 
-        # TXYZ files vary. Use the first two spatial looking columns after an optional time/index column.
         column_offset = 1 if len(numeric_points[0]) >= 4 else 0
         xs = [values[column_offset] for values in numeric_points]
         ys = [values[column_offset + 1] for values in numeric_points]
