@@ -180,6 +180,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         lower_frame.grid(row=4, column=0, sticky="ew", pady=(12, 0))
         lower_frame.columnconfigure(0, weight=1)
         lower_frame.columnconfigure(1, weight=1)
+
         ttk.Label(lower_frame, text="Recommended next step", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(lower_frame, text="Raw metadata", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
 
@@ -386,20 +387,19 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
             return
 
         numeric_points = [point.values for point in trajectory.points if len(point.values) >= 3]
-        if len(numeric_points) < 2:
+        clean_points = self._extract_clean_trajectory_points(numeric_points)
+        if len(clean_points) < 2:
             canvas.create_text(
                 x0 + 10,
                 y0 + 42,
                 anchor="w",
                 fill="#fca5a5",
-                text="Loaded propNav file does not have enough numeric columns to draw a trajectory.",
+                text="Loaded propNav file does not contain a clean 2D replay path.",
             )
             return
 
-        column_offset = 1 if len(numeric_points[0]) >= 4 else 0
-        xs = [values[column_offset] for values in numeric_points]
-        ys = [values[column_offset + 1] for values in numeric_points]
-
+        xs = [point[0] for point in clean_points]
+        ys = [point[1] for point in clean_points]
         min_x = min(xs)
         max_x = max(xs)
         min_y = min(ys)
@@ -408,25 +408,104 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         span_y = max(max_y - min_y, 1.0)
 
         def map_point(raw_x: float, raw_y: float) -> tuple[float, float]:
-            px = x0 + 20.0 + ((raw_x - min_x) / span_x) * ((x1 - x0) - 40.0)
-            py = y1 - 20.0 - ((raw_y - min_y) / span_y) * ((y1 - y0) - 70.0)
+            px = x0 + 24.0 + ((raw_x - min_x) / span_x) * ((x1 - x0) - 48.0)
+            py = y1 - 24.0 - ((raw_y - min_y) / span_y) * ((y1 - y0) - 84.0)
             return px, py
 
-        mapped: list[float] = []
-        for raw_x, raw_y in zip(xs, ys):
-            px, py = map_point(raw_x, raw_y)
-            mapped.extend([px, py])
+        mapped_pairs = [map_point(raw_x, raw_y) for raw_x, raw_y in clean_points]
+        mapped_flat: list[float] = []
+        for px, py in mapped_pairs:
+            mapped_flat.extend([px, py])
 
-        if len(mapped) >= 4:
-            canvas.create_line(*mapped, fill="#a78bfa", width=2)
+        if len(mapped_flat) >= 4:
+            canvas.create_line(*mapped_flat, fill="#a78bfa", width=2, smooth=True)
 
-        start_x, start_y = map_point(xs[0], ys[0])
-        end_x, end_y = map_point(xs[-1], ys[-1])
-        canvas.create_oval(start_x - 5, start_y - 5, start_x + 5, start_y + 5, fill="#22c55e", outline="")
-        canvas.create_oval(end_x - 5, end_y - 5, end_x + 5, end_y + 5, fill="#f97316", outline="")
-        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=f"{trajectory.source_path}  |  {trajectory.point_count} points  |  {trajectory.column_count} columns")
+        marker_step = max(len(mapped_pairs) // 40, 1)
+        for marker_index, (px, py) in enumerate(mapped_pairs[::marker_step]):
+            radius = 2 if marker_index % 5 else 3
+            canvas.create_oval(px - radius, py - radius, px + radius, py + radius, fill="#60a5fa", outline="")
+
+        start_x, start_y = mapped_pairs[0]
+        end_x, end_y = mapped_pairs[-1]
+        canvas.create_oval(start_x - 6, start_y - 6, start_x + 6, start_y + 6, fill="#22c55e", outline="")
+        canvas.create_oval(end_x - 6, end_y - 6, end_x + 6, end_y + 6, fill="#f97316", outline="")
+        canvas.create_text(x0 + 10, y0 + 42, anchor="w", fill="#ddd6fe", text=f"{trajectory.source_path}  |  raw {trajectory.point_count} points  |  displayed {len(clean_points)} points")
         canvas.create_text(start_x + 8, start_y, anchor="w", fill="#bbf7d0", text="start")
         canvas.create_text(end_x + 8, end_y, anchor="w", fill="#fed7aa", text="end")
+
+    @staticmethod
+    def _extract_clean_trajectory_points(numeric_points: list[tuple[float, ...]]) -> list[tuple[float, float]]:
+        if not numeric_points:
+            return []
+
+        candidate_pairs = [(1, 2), (2, 3), (1, 3), (0, 1)]
+        best_points: list[tuple[float, float]] = []
+        best_score = -1.0
+
+        for x_index, y_index in candidate_pairs:
+            if any(len(values) <= max(x_index, y_index) for values in numeric_points):
+                continue
+            points = [(values[x_index], values[y_index]) for values in numeric_points]
+            points = MatrixFirstLauncherGui._remove_duplicate_points(points)
+            points = MatrixFirstLauncherGui._remove_large_jump_points(points)
+            points = MatrixFirstLauncherGui._downsample_points(points, 260)
+            if len(points) < 2:
+                continue
+            xs = [point[0] for point in points]
+            ys = [point[1] for point in points]
+            span_x = max(xs) - min(xs)
+            span_y = max(ys) - min(ys)
+            score = min(span_x, span_y) + (len(points) * 0.01)
+            if score > best_score:
+                best_score = score
+                best_points = points
+
+        return best_points
+
+    @staticmethod
+    def _remove_duplicate_points(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        cleaned: list[tuple[float, float]] = []
+        previous: tuple[float, float] | None = None
+        for point in points:
+            rounded = (round(point[0], 6), round(point[1], 6))
+            if previous is not None and rounded == previous:
+                continue
+            cleaned.append(point)
+            previous = rounded
+        return cleaned
+
+    @staticmethod
+    def _remove_large_jump_points(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        if len(points) < 4:
+            return points
+        distances: list[float] = []
+        for index in range(1, len(points)):
+            dx = points[index][0] - points[index - 1][0]
+            dy = points[index][1] - points[index - 1][1]
+            distances.append((dx * dx + dy * dy) ** 0.5)
+        sorted_distances = sorted(distances)
+        median_distance = sorted_distances[len(sorted_distances) // 2]
+        if median_distance <= 0:
+            return points
+        max_allowed = median_distance * 30.0
+        cleaned = [points[0]]
+        for index in range(1, len(points)):
+            dx = points[index][0] - cleaned[-1][0]
+            dy = points[index][1] - cleaned[-1][1]
+            distance = (dx * dx + dy * dy) ** 0.5
+            if distance <= max_allowed:
+                cleaned.append(points[index])
+        return cleaned
+
+    @staticmethod
+    def _downsample_points(points: list[tuple[float, float]], max_points: int) -> list[tuple[float, float]]:
+        if len(points) <= max_points:
+            return points
+        step = max(len(points) // max_points, 1)
+        sampled = points[::step]
+        if sampled[-1] != points[-1]:
+            sampled.append(points[-1])
+        return sampled
 
     @staticmethod
     def _lines(value: object) -> str:
