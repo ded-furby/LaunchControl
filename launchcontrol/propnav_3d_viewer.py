@@ -14,10 +14,17 @@ class PropNav3DViewer(ttk.Frame):
         super().__init__(parent)
         self.configure(style="Matrix.TFrame")
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(2, weight=1)
+        self.rowconfigure(3, weight=1)
 
         self.current_replay: PropNavNamedReplay | None = None
         self.current_points: list[PropNavTrackPoint] = []
+        self.missile_points: list[PropNavTrackPoint] = []
+        self.target_points: list[PropNavTrackPoint] = []
+        self.animation_index = 1
+        self.animation_running = False
+        self.animation_after_id: str | None = None
+        self.animation_step = 12
+        self.animation_delay_ms = 45
         self.default_elev = 22.0
         self.default_azim = -58.0
 
@@ -26,7 +33,20 @@ class PropNav3DViewer(ttk.Frame):
         self.header_frame.columnconfigure(0, weight=1)
         self.status_var = tk.StringVar(value="Select an available propNav case to view a 3D replay.")
         ttk.Label(self.header_frame, textvariable=self.status_var, style="Subtle.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Button(self.header_frame, text="Reset 3D View", command=self.reset_view).grid(row=0, column=1, sticky="e")
+
+        self.control_frame = ttk.Frame(self, style="Matrix.TFrame")
+        self.control_frame.grid(row=1, column=0, sticky="ew", pady=(4, 4))
+        self.control_frame.columnconfigure(6, weight=1)
+        ttk.Button(self.control_frame, text="Play", command=self.play).grid(row=0, column=0, padx=(0, 4))
+        ttk.Button(self.control_frame, text="Pause", command=self.pause).grid(row=0, column=1, padx=4)
+        ttk.Button(self.control_frame, text="Step", command=self.step_once).grid(row=0, column=2, padx=4)
+        ttk.Button(self.control_frame, text="Reset Replay", command=self.reset_replay).grid(row=0, column=3, padx=4)
+        ttk.Button(self.control_frame, text="Reset 3D View", command=self.reset_view).grid(row=0, column=4, padx=4)
+        ttk.Label(self.control_frame, text="Speed", style="Subtle.TLabel").grid(row=0, column=5, padx=(12, 4))
+        self.speed_var = tk.StringVar(value="12")
+        self.speed_box = ttk.Combobox(self.control_frame, textvariable=self.speed_var, width=6, values=("1", "4", "8", "12", "24", "48", "96"), state="readonly")
+        self.speed_box.grid(row=0, column=6, sticky="w")
+        self.speed_box.bind("<<ComboboxSelected>>", self._on_speed_changed)
 
         self.figure = Figure(figsize=(9, 6), dpi=100)
         self.figure.patch.set_facecolor("#0b1626")
@@ -34,7 +54,7 @@ class PropNav3DViewer(ttk.Frame):
         self._style_axis()
 
         self.toolbar_frame = ttk.Frame(self, style="Matrix.TFrame")
-        self.toolbar_frame.grid(row=1, column=0, sticky="ew", pady=(4, 4))
+        self.toolbar_frame.grid(row=2, column=0, sticky="ew", pady=(4, 4))
 
         self.canvas = FigureCanvasTkAgg(self.figure, master=self)
         self.toolbar = NavigationToolbar2Tk(self.canvas, self.toolbar_frame, pack_toolbar=False)
@@ -43,7 +63,7 @@ class PropNav3DViewer(ttk.Frame):
 
         widget = self.canvas.get_tk_widget()
         widget.configure(bg="#0b1626", highlightthickness=0)
-        widget.grid(row=2, column=0, sticky="nsew")
+        widget.grid(row=3, column=0, sticky="nsew")
 
         self.canvas.mpl_connect("scroll_event", self._on_scroll_zoom)
         self.canvas.mpl_connect("button_press_event", self._on_mouse_press)
@@ -52,8 +72,12 @@ class PropNav3DViewer(ttk.Frame):
         self.draw_empty("Select an available propNav case to view a 3D replay.")
 
     def draw_empty(self, message: str) -> None:
+        self.pause()
         self.current_replay = None
         self.current_points = []
+        self.missile_points = []
+        self.target_points = []
+        self.animation_index = 1
         self.status_var.set(message)
         self.axis.clear()
         self._style_axis()
@@ -62,56 +86,140 @@ class PropNav3DViewer(ttk.Frame):
         self.canvas.draw_idle()
 
     def draw_replay(self, replay: PropNavNamedReplay | None) -> None:
+        self.pause()
         if replay is None:
             self.draw_empty("No named propNav replay is loaded.")
             return
 
         self.current_replay = replay
-        self.axis.clear()
-        self._style_axis()
+        self.missile_points = _downsample_track(replay.missile_track.points, 1600) if replay.missile_track is not None else []
+        self.target_points = _downsample_track(replay.target_track.points, 1600) if replay.target_track is not None else []
+        self.current_points = self.missile_points + self.target_points
+        self.animation_index = 1
 
-        plotted_points: list[PropNavTrackPoint] = []
-        if replay.missile_track is not None:
-            missile_points = _downsample_track(replay.missile_track.points, 1400)
-            plotted_points.extend(missile_points)
-            self._plot_track(replay.missile_track, missile_points, "missile")
-        if replay.target_track is not None:
-            target_points = _downsample_track(replay.target_track.points, 1400)
-            plotted_points.extend(target_points)
-            self._plot_track(replay.target_track, target_points, "target")
-
-        if not plotted_points:
+        if not self.current_points:
             self.draw_empty("Named replay has no drawable 3D points.")
             return
 
-        self.current_points = plotted_points
-        self._set_equalish_bounds(plotted_points)
-        self.axis.set_title("Selected propNav 3D Replay", color="#f8fafc", pad=16)
-        self.axis.legend(facecolor="#0b1626", edgecolor="#334155", labelcolor="#e0f2fe")
-        self.axis.view_init(elev=self.default_elev, azim=self.default_azim)
-        self.status_var.set(
-            f"Loaded {replay.source_path}    Missile points: {replay.missile_track.point_count if replay.missile_track else 0}    Target points: {replay.target_track.point_count if replay.target_track else 0}"
-        )
-        self.canvas.draw_idle()
+        self._draw_animation_frame()
+        self.status_var.set(self._status_text())
+
+    def play(self) -> None:
+        if self.current_replay is None or not self.current_points:
+            return
+        if self.animation_running:
+            return
+        self.animation_running = True
+        self._schedule_next_frame()
+
+    def pause(self) -> None:
+        self.animation_running = False
+        if self.animation_after_id is not None:
+            try:
+                self.after_cancel(self.animation_after_id)
+            except tk.TclError:
+                pass
+            self.animation_after_id = None
+
+    def step_once(self) -> None:
+        if self.current_replay is None or not self.current_points:
+            return
+        self.pause()
+        self.animation_index = min(self.animation_index + self.animation_step, self._max_track_length())
+        self._draw_animation_frame()
+
+    def reset_replay(self) -> None:
+        self.pause()
+        if self.current_replay is None:
+            self.draw_empty("Select an available propNav case to view a 3D replay.")
+            return
+        self.animation_index = 1
+        self._draw_animation_frame()
 
     def reset_view(self) -> None:
         if self.current_replay is None:
             self.draw_empty("Select an available propNav case to view a 3D replay.")
             return
-        self.draw_replay(self.current_replay)
+        self.axis.view_init(elev=self.default_elev, azim=self.default_azim)
+        self._set_equalish_bounds(self.current_points)
+        self.canvas.draw_idle()
 
-    def _plot_track(self, track: PropNavNamedTrack, points: list[PropNavTrackPoint], label: str) -> None:
+    def _schedule_next_frame(self) -> None:
+        if not self.animation_running:
+            return
+        self.animation_after_id = self.after(self.animation_delay_ms, self._animation_tick)
+
+    def _animation_tick(self) -> None:
+        if not self.animation_running:
+            return
+        self.animation_index = min(self.animation_index + self.animation_step, self._max_track_length())
+        self._draw_animation_frame()
+        if self.animation_index >= self._max_track_length():
+            self.animation_running = False
+            self.animation_after_id = None
+            return
+        self._schedule_next_frame()
+
+    def _draw_animation_frame(self) -> None:
+        self.axis.clear()
+        self._style_axis()
+
+        frame_points: list[PropNavTrackPoint] = []
+        if self.missile_points:
+            missile_frame = self.missile_points[: min(self.animation_index, len(self.missile_points))]
+            frame_points.extend(missile_frame)
+            self._plot_active_track(missile_frame, "missile", "#60a5fa")
+        if self.target_points:
+            target_frame = self.target_points[: min(self.animation_index, len(self.target_points))]
+            frame_points.extend(target_frame)
+            self._plot_active_track(target_frame, "target", "#f97316")
+
+        if self.current_points:
+            self._set_equalish_bounds(self.current_points)
+        self.axis.view_init(elev=self.axis.elev, azim=self.axis.azim)
+        self.axis.set_title("Active propNav 3D Replay", color="#f8fafc", pad=16)
+        if frame_points:
+            self.axis.legend(facecolor="#0b1626", edgecolor="#334155", labelcolor="#e0f2fe")
+        self.status_var.set(self._status_text())
+        self.canvas.draw_idle()
+
+    def _plot_active_track(self, points: list[PropNavTrackPoint], label: str, color: str) -> None:
+        if not points:
+            return
         xs = [point.x for point in points]
         ys = [point.y for point in points]
         zs = [point.z if point.z is not None else 0.0 for point in points]
-        if len(xs) < 2:
-            return
 
-        self.axis.plot(xs, ys, zs, linewidth=2.0, label=label)
-        self.axis.scatter([xs[0]], [ys[0]], [zs[0]], s=36, marker="o")
-        self.axis.scatter([xs[-1]], [ys[-1]], [zs[-1]], s=52, marker="x")
-        self.axis.text(xs[0], ys[0], zs[0], f" {label} start", color="#dbeafe")
-        self.axis.text(xs[-1], ys[-1], zs[-1], f" {label} end", color="#dbeafe")
+        if len(xs) >= 2:
+            self.axis.plot(xs, ys, zs, linewidth=2.6, label=label, color=color)
+        self.axis.scatter([xs[0]], [ys[0]], [zs[0]], s=36, marker="o", color=color)
+        self.axis.scatter([xs[-1]], [ys[-1]], [zs[-1]], s=58, marker="o", color="#facc15")
+        self.axis.text(xs[-1], ys[-1], zs[-1], f" {label} active", color="#facc15")
+        if self.animation_index >= self._max_track_length():
+            self.axis.scatter([xs[-1]], [ys[-1]], [zs[-1]], s=60, marker="x", color=color)
+            self.axis.text(xs[-1], ys[-1], zs[-1], f" {label} end", color="#dbeafe")
+
+    def _status_text(self) -> str:
+        if self.current_replay is None:
+            return "No replay loaded."
+        max_length = self._max_track_length()
+        percent = 0.0 if max_length <= 0 else min((self.animation_index / max_length) * 100.0, 100.0)
+        state = "Running" if self.animation_running else "Paused"
+        if self.animation_index >= max_length:
+            state = "Complete"
+        return (
+            f"{state}    Frame {self.animation_index} of {max_length}    {percent:.1f}%    "
+            f"Missile points: {len(self.missile_points)}    Target points: {len(self.target_points)}"
+        )
+
+    def _max_track_length(self) -> int:
+        return max(len(self.missile_points), len(self.target_points), 1)
+
+    def _on_speed_changed(self, event: object | None = None) -> None:
+        try:
+            self.animation_step = max(int(self.speed_var.get()), 1)
+        except ValueError:
+            self.animation_step = 12
 
     def _style_axis(self) -> None:
         self.axis.set_facecolor("#0b1626")
@@ -177,6 +285,11 @@ class PropNav3DViewer(ttk.Frame):
         key = getattr(event, "key", "")
         if key in {"r", "R", "home"}:
             self.reset_view()
+        if key in {" ", "space"}:
+            if self.animation_running:
+                self.pause()
+            else:
+                self.play()
 
 
 def _scaled_limits(limits: tuple[float, float], scale: float) -> tuple[float, float]:
