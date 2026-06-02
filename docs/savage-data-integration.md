@@ -4,6 +4,10 @@ This document records the external visual asset source for future LaunchControl 
 
 ## Asset source
 
+Savage missile launch browser index:
+
+https://savage.nps.edu/Savage/Weapons/Missiles/MissileLaunchIndex.html
+
 Savage missile asset folder:
 
 https://gitlab.nps.edu/Savage/Savage/-/tree/master/Weapons/Missiles
@@ -27,6 +31,7 @@ Allowed use inside this project:
 3. Asset catalog metadata.
 4. Non operational visual layout references.
 5. User selected reference models.
+6. Browser based asset discovery from the Missile Launch Index.
 
 Do not treat the assets as validated launcher engineering data.
 
@@ -35,6 +40,8 @@ The user must still provide launcher hardware values such as weight, center of g
 ## Import path concept
 
 ```text
+Savage Missile Launch Index
+        to
 Savage X3D asset folder
         to
 Asset catalog
@@ -58,4 +65,4 @@ launchcontrol/assets/asset_catalog.py
 
 ## Notes
 
-The folder link should remain a plain source reference. The importer should not copy the entire Savage repository into LaunchControl by default.
+The browser index is useful for manually discovering missile and launcher related X3D assets. The importer should not copy the entire Savage repository into LaunchControl by default.
