@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from launchcontrol.matrix_builder_gui import run_matrix_builder
+from launchcontrol.propnav_simulation_gui import run_propnav_simulation_builder
 
 
 def main() -> None:
-    run_matrix_builder()
+    run_propnav_simulation_builder()
 
 
 if __name__ == "__main__":
