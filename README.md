@@ -4,6 +4,28 @@ LaunchControl is an educational research repository for studying how open source
 
 This repository does not attempt to recreate operational military fire control systems such as C2BMC, THAAD TFCC, Aegis Weapon System, or GMD Fire Control. The goal is to document public, educational, and simulation oriented building blocks that resemble the major layers of those systems at a high level.
 
+## What is implemented now
+
+The repository now includes one runnable Python program that combines the safe educational stack into a single toy simulator:
+
+```text
+synthetic sensor -> tracker -> quality gate -> engagement manager -> launch sequence -> toy vehicle sim -> replay
+```
+
+The simulator uses fictional coordinates, synthetic measurements, toy timing, and a safe launch sequence state machine.
+
+## Run
+
+```bash
+python -m launchcontrol --scenario scenarios/simple-training-range.json --replay replay/last-run.json
+```
+
+## Test
+
+```bash
+python -m pytest
+```
+
 ## Purpose
 
 The practical research question is:
@@ -51,7 +73,7 @@ flowchart LR
 | Vehicle dynamics | RocketPy, JSBSim | Launch trajectory, flight dynamics, vehicle state simulation |
 | Guidance concepts | propNav | Simplified proportional navigation study |
 | Engagement management | Skynet IADS, THAAD Simulation | Educational command and engagement logic patterns |
-| Distributed simulation | Open DIS, DCS gRPC | Message exchange, scenario control, replay, system integration |
+| Distributed simulation | Open DIS, DCS gRPC | Message exchange, replay, system integration |
 | Simulation host | OpenEaagles, DCS based tooling | Visualization and scenario orchestration concepts |
 
 ## Documents
@@ -59,6 +81,10 @@ flowchart LR
 Start here:
 
 [docs/open-source-fire-control-stack.md](docs/open-source-fire-control-stack.md)
+
+Program architecture:
+
+[docs/architecture.md](docs/architecture.md)
 
 ## Important note
 
