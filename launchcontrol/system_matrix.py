@@ -4,6 +4,7 @@ from dataclasses import dataclass, asdict
 from typing import Any
 
 from .adapters.propnav_adapter import get_propnav_status
+from .assets.savage_importer import get_savage_catalog_status
 from .hardware_schema import FIELD_HINTS, REQUIRED_FIELDS, check_hardware_readiness
 from .launcher_analysis import LauncherAnalysis, analyze_launcher
 from .profile_values import get_bool, get_float
@@ -61,6 +62,7 @@ def build_system_matrix(profile: dict[str, Any], analysis: LauncherAnalysis | No
         _state_machine_row(profile, launcher_analysis, missing_by_section),
         _faults_row(profile, launcher_analysis, missing_by_section),
         _simulation_inputs_row(profile, missing_by_section),
+        _visual_asset_library_row(),
         _external_stack_row(),
         _reporting_row(launcher_analysis),
     ]
@@ -298,6 +300,38 @@ def _simulation_inputs_row(profile: dict[str, Any], missing_by_section: dict[str
         why_it_matters="Simulation inputs define timing, delays, noise, and fault behavior so results have known assumptions.",
         required_inputs=_fields("simulation_inputs"),
         tests=["Time step check", "Latency check", "Noise check", "Fault injection setting check"],
+        issues=issues,
+    )
+
+
+def _visual_asset_library_row() -> MatrixRow:
+    savage_status = get_savage_catalog_status()
+    issues: list[str] = []
+    percent = 25.0
+    status = "Needs Review"
+    next_input = "Download Savage X3D files from the Missile Launch Index and place them into sample_data/savage."
+    tests = ["Savage folder scan", "X3D metadata extraction", "Catalog row generation"]
+
+    if bool(savage_status["loaded"]):
+        percent = 55.0
+        next_input = "Add GUI selection for the loaded Savage visual assets."
+        issues.append("Savage assets are detected but not yet selectable in the GUI.")
+        tests.append(f"Loaded Savage visual assets: {savage_status['asset_count']}")
+        if "first_asset" in savage_status:
+            tests.append(f"First asset: {savage_status['first_asset']}")
+    else:
+        issues.append(str(savage_status["message"]))
+        tests.append(str(savage_status["index_url"]))
+
+    return MatrixRow(
+        subsystem="Visual Asset Library",
+        complete_percent=percent,
+        status=status,
+        blocks=["Visual reference selection", "Launcher profile asset mapping", "Report visual source traceability"],
+        next_input=next_input,
+        why_it_matters="Savage X3D assets can give users a visual reference, but they do not provide validated launcher engineering data.",
+        required_inputs=["local .x3d files", "asset source", "selected visual reference", "profile mapping decision"],
+        tests=tests,
         issues=issues,
     )
 
