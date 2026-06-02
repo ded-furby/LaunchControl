@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from launchcontrol.gui_app import run_gui
+from launchcontrol.launcher_builder_gui import run_launcher_builder
 
 
 def main() -> None:
-    run_gui()
+    run_launcher_builder()
 
 
 if __name__ == "__main__":
