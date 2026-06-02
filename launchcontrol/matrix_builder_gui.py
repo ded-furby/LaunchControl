@@ -137,7 +137,7 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self.libraries_tab.rowconfigure(5, weight=1)
 
         ttk.Label(self.libraries_tab, text="Loaded Libraries", style="Header.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(self.libraries_tab, text="Select local or built in visual assets, trajectory files, and display event batches for review.", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 10))
+        ttk.Label(self.libraries_tab, text="Select a source to see what it actually provides, what it is useful for, and what is still missing.", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 10))
 
         self.library_tree = ttk.Treeview(
             self.libraries_tab,
@@ -164,17 +164,33 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         detail_frame.grid(row=3, column=0, sticky="ew")
         detail_frame.columnconfigure(0, weight=1)
         detail_frame.columnconfigure(1, weight=1)
-        ttk.Label(detail_frame, text="Selected library details", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(detail_frame, text="Metadata", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+        detail_frame.columnconfigure(2, weight=1)
+        ttk.Label(detail_frame, text="What this provides", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(detail_frame, text="Useful for", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(detail_frame, text="Still missing", style="PanelTitle.TLabel").grid(row=0, column=2, sticky="w")
 
-        self.library_detail_box = self._build_dark_text(detail_frame, 8)
-        self.library_metadata_box = self._build_dark_text(detail_frame, 8)
-        self.library_detail_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
+        self.library_provides_box = self._build_dark_text(detail_frame, 8)
+        self.library_useful_box = self._build_dark_text(detail_frame, 8)
+        self.library_missing_box = self._build_dark_text(detail_frame, 8)
+        self.library_provides_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
+        self.library_useful_box.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 0))
+        self.library_missing_box.grid(row=1, column=2, sticky="ew", padx=(6, 0), pady=(5, 0))
+
+        lower_frame = ttk.Frame(self.libraries_tab, style="Matrix.TFrame")
+        lower_frame.grid(row=4, column=0, sticky="ew", pady=(12, 0))
+        lower_frame.columnconfigure(0, weight=1)
+        lower_frame.columnconfigure(1, weight=1)
+        ttk.Label(lower_frame, text="Recommended next step", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(lower_frame, text="Raw metadata", style="PanelTitle.TLabel").grid(row=0, column=1, sticky="w")
+
+        self.library_next_step_box = self._build_dark_text(lower_frame, 6)
+        self.library_metadata_box = self._build_dark_text(lower_frame, 6)
+        self.library_next_step_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(5, 0))
         self.library_metadata_box.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(5, 0))
 
-        ttk.Label(self.libraries_tab, text="Library source paths", style="PanelTitle.TLabel").grid(row=4, column=0, sticky="w", pady=(12, 0))
-        self.library_source_box = self._build_dark_text(self.libraries_tab, 6)
-        self.library_source_box.grid(row=5, column=0, sticky="nsew", pady=(5, 0))
+        ttk.Label(self.libraries_tab, text="Source path", style="PanelTitle.TLabel").grid(row=5, column=0, sticky="w", pady=(12, 0))
+        self.library_source_box = self._build_dark_text(self.libraries_tab, 4)
+        self.library_source_box.grid(row=6, column=0, sticky="nsew", pady=(5, 0))
 
     def _build_card(self, parent: ttk.Frame, column: int, title: str, value: tk.StringVar) -> None:
         card = ttk.Frame(parent, padding=12, style="Card.TFrame")
@@ -256,7 +272,11 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
             self.library_tree.selection_set("0")
             self._show_library_item(self.library_items[0])
         else:
-            self._set_text(self.library_detail_box, "No loaded libraries found. Add files to sample_data/savage, sample_data/propnav, or sample_data/sensor_events.")
+            message = "No loaded libraries found. Add files to sample_data/savage, sample_data/propnav, or sample_data/sensor_events."
+            self._set_text(self.library_provides_box, message)
+            self._set_text(self.library_useful_box, "No source selected.")
+            self._set_text(self.library_missing_box, "No source selected.")
+            self._set_text(self.library_next_step_box, "Add a source file, then refresh the app.")
             self._set_text(self.library_metadata_box, "{}")
             self._set_text(self.library_source_box, "sample_data/savage\nsample_data/propnav\nsample_data/sensor_events")
 
@@ -283,13 +303,17 @@ class MatrixFirstLauncherGui(LauncherBuilderGuiWithExamples):
         self._show_library_item(self.library_items[index])
 
     def _show_library_item(self, item: LibraryItem) -> None:
-        detail = (
+        self._set_text(self.library_provides_box, self._lines(item.provides))
+        self._set_text(self.library_useful_box, self._lines(item.useful_for))
+        self._set_text(self.library_missing_box, self._lines(item.still_missing))
+        next_step = (
             f"Name: {item.name}\n"
             f"Type: {item.library_type}\n"
             f"Status: {item.status}\n\n"
-            f"Detail:\n{item.detail}"
+            f"Detail:\n{item.detail}\n\n"
+            f"Recommended next step:\n{item.recommended_next_step}"
         )
-        self._set_text(self.library_detail_box, detail)
+        self._set_text(self.library_next_step_box, next_step)
         self._set_text(self.library_metadata_box, json.dumps(item.metadata, indent=2, sort_keys=True))
         self._set_text(self.library_source_box, item.source)
 
