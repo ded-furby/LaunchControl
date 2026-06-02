@@ -128,6 +128,8 @@ propNav/
 threeD/
 ```
 
+See [docs/source-audit.md](docs/source-audit.md) for a short audit of which parts are used for replay, which parts are reference-only, and which generated files should stay untracked.
+
 LaunchControl discovers trajectory replay files from:
 
 ```text
@@ -317,6 +319,10 @@ flowchart LR
 Program architecture:
 
 [docs/architecture.md](docs/architecture.md)
+
+Source audit for bundled external replay inputs:
+
+[docs/source-audit.md](docs/source-audit.md)
 
 Original research stack:
 
