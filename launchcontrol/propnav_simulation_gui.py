@@ -9,6 +9,7 @@ from .adapters.propnav_adapter import parse_txyz_file
 from .adapters.propnav_cases import PropNavCase, get_propnav_cases
 from .adapters.propnav_tracks import PropNavNamedReplay, parse_named_propnav_file
 from .matrix_builder_gui import MatrixFirstLauncherGui
+from .propnav_3d_viewer import PropNav3DViewer
 
 
 class PropNavSimulationGui(MatrixFirstLauncherGui):
@@ -18,8 +19,9 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self.selected_propnav_replay: PropNavNamedReplay | None = None
         super().__init__()
         self._add_propnav_simulation_tab()
+        self._add_propnav_3d_replay_tab()
         self._refresh_propnav_case_widgets()
-        self.notebook.select(self.matrix_tab)
+        self.notebook.select(self.propnav_3d_tab)
 
     def _add_propnav_simulation_tab(self) -> None:
         self.propnav_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
@@ -31,7 +33,7 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         ttk.Label(self.propnav_tab, text="propNav Simulation Selector", style="Header.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(
             self.propnav_tab,
-            text="Select a neutral trajectory case, bind its TXYZ replay file to the Visual Simulation tab, and review named missile and target tracks.",
+            text="Select a neutral trajectory case, bind its TXYZ replay file to the 3D Replay tab, and review named missile and target tracks.",
             style="Subtle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 10))
 
@@ -92,6 +94,22 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self.propnav_source_box = self._build_dark_text(self.propnav_tab, 4)
         self.propnav_source_box.grid(row=6, column=0, sticky="nsew", pady=(5, 0))
 
+    def _add_propnav_3d_replay_tab(self) -> None:
+        self.propnav_3d_tab = ttk.Frame(self.notebook, padding=14, style="Matrix.TFrame")
+        self.notebook.insert(3, self.propnav_3d_tab, text="3D Replay")
+        self.propnav_3d_tab.columnconfigure(0, weight=1)
+        self.propnav_3d_tab.rowconfigure(2, weight=1)
+
+        ttk.Label(self.propnav_3d_tab, text="Interactive propNav 3D Replay", style="Header.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            self.propnav_3d_tab,
+            text="Left mouse drag rotates. Toolbar pan and zoom let you inspect the simulated lines. Select a case in propNav Simulation to change the replay.",
+            style="Subtle.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(2, 10))
+
+        self.propnav_3d_viewer = PropNav3DViewer(self.propnav_3d_tab)
+        self.propnav_3d_viewer.grid(row=2, column=0, sticky="nsew")
+
     def _refresh_all(self) -> None:
         super()._refresh_all()
         if hasattr(self, "propnav_case_tree"):
@@ -143,6 +161,9 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
             self.propnav_trajectory = parse_txyz_file(replay_path)
             self.selected_propnav_replay = parse_named_propnav_file(replay_path)
             self._redraw_simulation_if_ready()
+            self._redraw_3d_replay_if_ready()
+        else:
+            self._redraw_3d_replay_if_ready()
 
         replay_text = (
             f"Case ID: {case.case_id}\n"
@@ -173,6 +194,14 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self._set_text(self.propnav_status_box, replay_text)
         self._set_text(self.propnav_metadata_box, json.dumps(metadata, indent=2, sort_keys=True))
         self._set_text(self.propnav_source_box, source_text)
+
+    def _redraw_3d_replay_if_ready(self) -> None:
+        if not hasattr(self, "propnav_3d_viewer"):
+            return
+        if self.selected_propnav_replay is None:
+            self.propnav_3d_viewer.draw_empty("Selected propNav case has no available replay file.")
+            return
+        self.propnav_3d_viewer.draw_replay(self.selected_propnav_replay)
 
     def _redraw_simulation_if_ready(self) -> None:
         if not hasattr(self, "sim_canvas"):
