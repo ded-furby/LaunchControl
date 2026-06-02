@@ -13,6 +13,8 @@ from .hardware_schema import (
     load_hardware_profile,
     save_hardware_profile,
 )
+from .launcher_analysis import LauncherAnalysis, analyze_launcher
+from .reporting import write_markdown_report
 from .scenario import load_scenario
 from .visual_simulation import VisualSimulation, VisualSimulationState
 
@@ -21,8 +23,8 @@ class LauncherBuilderGui(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("LaunchControl Launcher Builder")
-        self.geometry("1280x820")
-        self.minsize(1100, 720)
+        self.geometry("1360x860")
+        self.minsize(1120, 720)
 
         self.profile_path = Path("hardware_profiles/example_incomplete_launcher.json")
         if self.profile_path.exists():
@@ -33,6 +35,7 @@ class LauncherBuilderGui(tk.Tk):
         self.field_vars: dict[tuple[str, str], tk.StringVar] = {}
         self.current_section = list(REQUIRED_FIELDS.keys())[0]
         self.readiness = check_hardware_readiness(self.profile)
+        self.analysis: LauncherAnalysis = analyze_launcher(self.profile)
 
         self.scenario = load_scenario("scenarios/simple-training-range.json")
         self.simulation = VisualSimulation(self.scenario)
@@ -41,8 +44,7 @@ class LauncherBuilderGui(tk.Tk):
         self.after_id: str | None = None
 
         self._build_layout()
-        self._load_profile_into_vars()
-        self._refresh_readiness()
+        self._refresh_all()
         self._draw_launcher_overview()
         self._draw_simulation_scene(self.current_state)
         self._log("Loaded launcher hardware profile: " + str(self.profile_path))
@@ -55,7 +57,7 @@ class LauncherBuilderGui(tk.Tk):
         left = ttk.Frame(self, padding=10)
         left.grid(row=0, column=0, sticky="ns")
         left.columnconfigure(0, weight=1)
-        left.rowconfigure(5, weight=1)
+        left.rowconfigure(6, weight=1)
 
         right = ttk.Frame(self, padding=10)
         right.grid(row=0, column=1, sticky="nsew")
@@ -63,7 +65,7 @@ class LauncherBuilderGui(tk.Tk):
         right.rowconfigure(0, weight=1)
 
         ttk.Label(left, text="Launcher Hardware", font=("Segoe UI", 14, "bold")).grid(row=0, column=0, sticky="w")
-        ttk.Label(left, text="Simulation unlocks only after required launcher data is complete.", wraplength=320).grid(row=1, column=0, sticky="w", pady=(2, 10))
+        ttk.Label(left, text="Simulation unlocks only after launcher data and analysis checks pass.", wraplength=330).grid(row=1, column=0, sticky="w", pady=(2, 10))
 
         button_frame = ttk.Frame(left)
         button_frame.grid(row=2, column=0, sticky="ew", pady=(0, 8))
@@ -71,7 +73,8 @@ class LauncherBuilderGui(tk.Tk):
         button_frame.columnconfigure(1, weight=1)
         ttk.Button(button_frame, text="Load Profile", command=self._load_profile).grid(row=0, column=0, sticky="ew", padx=(0, 3))
         ttk.Button(button_frame, text="Save Profile", command=self._save_profile).grid(row=0, column=1, sticky="ew", padx=(3, 0))
-        ttk.Button(button_frame, text="New Blank", command=self._new_blank_profile).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        ttk.Button(button_frame, text="New Blank", command=self._new_blank_profile).grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=(4, 0))
+        ttk.Button(button_frame, text="Export Report", command=self._export_report).grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=(4, 0))
 
         ttk.Label(left, text="Readiness").grid(row=3, column=0, sticky="w")
         self.readiness_var = tk.StringVar(value="0% complete")
@@ -79,15 +82,15 @@ class LauncherBuilderGui(tk.Tk):
         self.readiness_bar.grid(row=4, column=0, sticky="ew", pady=(4, 0))
         ttk.Label(left, textvariable=self.readiness_var).grid(row=5, column=0, sticky="new", pady=(4, 8))
 
-        self.missing_tree = ttk.Treeview(left, columns=("field",), show="tree headings", height=18)
+        self.missing_tree = ttk.Treeview(left, columns=("field",), show="tree headings", height=15)
         self.missing_tree.heading("#0", text="Section")
         self.missing_tree.heading("field", text="Missing field")
         self.missing_tree.column("#0", width=150)
-        self.missing_tree.column("field", width=170)
+        self.missing_tree.column("field", width=180)
         self.missing_tree.grid(row=6, column=0, sticky="nsew", pady=(4, 8))
         self.missing_tree.bind("<<TreeviewSelect>>", self._on_missing_selected)
 
-        self.guide_box = tk.Text(left, height=8, wrap="word")
+        self.guide_box = tk.Text(left, height=9, wrap="word")
         self.guide_box.grid(row=7, column=0, sticky="ew")
         self.guide_box.insert("1.0", "Select a missing field to see what the user needs to define first.")
         self.guide_box.configure(state="disabled")
@@ -96,11 +99,14 @@ class LauncherBuilderGui(tk.Tk):
         self.notebook.grid(row=0, column=0, sticky="nsew")
 
         self.builder_tab = ttk.Frame(self.notebook, padding=10)
+        self.analysis_tab = ttk.Frame(self.notebook, padding=10)
         self.sim_tab = ttk.Frame(self.notebook, padding=10)
         self.notebook.add(self.builder_tab, text="Launcher Data")
+        self.notebook.add(self.analysis_tab, text="Analysis")
         self.notebook.add(self.sim_tab, text="Visual Simulation")
 
         self._build_builder_tab()
+        self._build_analysis_tab()
         self._build_sim_tab()
 
     def _build_builder_tab(self) -> None:
@@ -133,8 +139,33 @@ class LauncherBuilderGui(tk.Tk):
         self.form_frame.columnconfigure(1, weight=1)
         self._render_section_form()
 
-        self.overview_canvas = tk.Canvas(self.builder_tab, bg="#0f172a", height=210, highlightthickness=0)
+        self.overview_canvas = tk.Canvas(self.builder_tab, bg="#0f172a", height=220, highlightthickness=0)
         self.overview_canvas.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+
+    def _build_analysis_tab(self) -> None:
+        self.analysis_tab.columnconfigure(0, weight=1)
+        self.analysis_tab.columnconfigure(1, weight=1)
+        self.analysis_tab.rowconfigure(1, weight=1)
+        self.analysis_tab.rowconfigure(3, weight=1)
+
+        self.analysis_status_var = tk.StringVar(value="Analysis not run")
+        ttk.Label(self.analysis_tab, textvariable=self.analysis_status_var, font=("Segoe UI", 14, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
+
+        ttk.Label(self.analysis_tab, text="Blocking issues").grid(row=1, column=0, sticky="nw")
+        ttk.Label(self.analysis_tab, text="Recommendations").grid(row=1, column=1, sticky="nw")
+
+        self.issues_box = tk.Text(self.analysis_tab, height=13, wrap="word")
+        self.issues_box.grid(row=2, column=0, sticky="nsew", padx=(0, 6), pady=(4, 10))
+        self.recommendations_box = tk.Text(self.analysis_tab, height=13, wrap="word")
+        self.recommendations_box.grid(row=2, column=1, sticky="nsew", padx=(6, 0), pady=(4, 10))
+
+        ttk.Label(self.analysis_tab, text="Calculated summaries").grid(row=3, column=0, columnspan=2, sticky="nw")
+        self.summary_tree = ttk.Treeview(self.analysis_tab, columns=("value",), show="tree headings", height=14)
+        self.summary_tree.heading("#0", text="Metric")
+        self.summary_tree.heading("value", text="Value")
+        self.summary_tree.column("#0", width=320)
+        self.summary_tree.column("value", width=180)
+        self.summary_tree.grid(row=4, column=0, columnspan=2, sticky="nsew", pady=(4, 0))
 
     def _build_sim_tab(self) -> None:
         self.sim_tab.columnconfigure(0, weight=1)
@@ -188,21 +219,23 @@ class LauncherBuilderGui(tk.Tk):
         self._render_section_form()
 
     def _on_field_changed(self) -> None:
-        self._sync_profile_from_vars()
-        self._refresh_readiness()
+        self._refresh_all()
         self._draw_launcher_overview()
+        self._draw_simulation_scene(self.current_state)
 
     def _sync_profile_from_vars(self) -> None:
         for (section, field), var in self.field_vars.items():
             if section in self.profile["sections"] and field in self.profile["sections"][section]:
                 self.profile["sections"][section][field] = var.get()
 
-    def _load_profile_into_vars(self) -> None:
-        self.field_vars.clear()
-
-    def _refresh_readiness(self) -> None:
+    def _refresh_all(self) -> None:
         self._sync_profile_from_vars()
         self.readiness = check_hardware_readiness(self.profile)
+        self.analysis = analyze_launcher(self.profile)
+        self._refresh_readiness_widgets()
+        self._refresh_analysis_widgets()
+
+    def _refresh_readiness_widgets(self) -> None:
         self.readiness_bar["value"] = self.readiness["score"]
         self.readiness_var.set(f"{self.readiness['score']}% complete  |  {self.readiness['completed']} of {self.readiness['total']} fields")
 
@@ -210,12 +243,56 @@ class LauncherBuilderGui(tk.Tk):
         for item in self.readiness["missing"]:
             self.missing_tree.insert("", "end", text=self._section_title(item["section"]), values=(item["field"].replace("_", " "),), tags=(item["section"], item["field"]))
 
-        ready = bool(self.readiness["ready"])
+        ready = bool(self.analysis.simulation_ready)
         state = "normal" if ready else "disabled"
         if hasattr(self, "step_button"):
             self.step_button.configure(state=state)
             self.run_button.configure(state=state)
-            self.sim_status_var.set("Simulation unlocked. Hardware profile is complete." if ready else "Simulation locked. Complete the missing launcher hardware fields first.")
+            self.sim_status_var.set("Simulation unlocked. Launcher profile and analysis checks passed." if ready else "Simulation locked. Complete missing fields and resolve blocking analysis issues first.")
+
+    def _refresh_analysis_widgets(self) -> None:
+        if not hasattr(self, "issues_box"):
+            return
+        data = self.analysis.to_dict()
+        ready_text = "ready" if data["simulation_ready"] else "not ready"
+        self.analysis_status_var.set(f"Launcher analysis: {ready_text}  |  {data['readiness']['score']}% profile complete")
+
+        self.issues_box.configure(state="normal")
+        self.issues_box.delete("1.0", "end")
+        if data["blocking_issues"]:
+            for issue in data["blocking_issues"]:
+                self.issues_box.insert("end", "* " + issue + "\n")
+        else:
+            self.issues_box.insert("end", "No blocking issues.\n")
+        self.issues_box.configure(state="disabled")
+
+        self.recommendations_box.configure(state="normal")
+        self.recommendations_box.delete("1.0", "end")
+        if data["recommendations"]:
+            for recommendation in data["recommendations"]:
+                self.recommendations_box.insert("end", "* " + recommendation + "\n")
+        else:
+            self.recommendations_box.insert("end", "No recommendations generated.\n")
+        self.recommendations_box.configure(state="disabled")
+
+        self.summary_tree.delete(*self.summary_tree.get_children())
+        self._summary("Required digital inputs", data["io"]["required_digital_inputs"])
+        self._summary("Available digital inputs", data["io"]["available_digital_inputs"])
+        self._summary("Required digital outputs", data["io"]["required_digital_outputs"])
+        self._summary("Available digital outputs", data["io"]["available_digital_outputs"])
+        self._summary("Required analog inputs", data["io"]["required_analog_inputs"])
+        self._summary("Available analog inputs", data["io"]["available_analog_inputs"])
+        self._summary("Peak power W", data["power"]["peak_power_w"])
+        self._summary("Average power W", data["power"]["average_power_w"])
+        self._summary("Energy estimate Wh", data["power"]["estimated_energy_wh"])
+        self._summary("Angle travel deg", data["geometry"]["required_angle_travel_deg"])
+        self._summary("Approx required moment in lb", data["geometry"]["approximate_required_moment_in_lb"])
+        self._summary("Approx available moment in lb", data["geometry"]["approximate_available_moment_in_lb"])
+        self._summary("Fault injection enabled", data["faults"]["enabled"])
+        self._summary("Fault cases", len(data["faults"]["cases"]))
+
+    def _summary(self, label: str, value: object) -> None:
+        self.summary_tree.insert("", "end", text=label, values=(str(value),))
 
     def _on_missing_selected(self, event: object | None = None) -> None:
         selected = self.missing_tree.selection()
@@ -254,8 +331,9 @@ class LauncherBuilderGui(tk.Tk):
         self.profile = load_hardware_profile(self.profile_path)
         self.field_vars.clear()
         self._render_section_form()
-        self._refresh_readiness()
+        self._refresh_all()
         self._draw_launcher_overview()
+        self._draw_simulation_scene(self.current_state)
         self._log("Loaded profile: " + str(path))
 
     def _save_profile(self) -> None:
@@ -272,9 +350,19 @@ class LauncherBuilderGui(tk.Tk):
         self.profile_path = Path("hardware_profiles/custom_launcher_profile.json")
         self.field_vars.clear()
         self._render_section_form()
-        self._refresh_readiness()
+        self._refresh_all()
         self._draw_launcher_overview()
+        self._draw_simulation_scene(self.current_state)
         self._log("Started a blank launcher hardware profile")
+
+    def _export_report(self) -> None:
+        self._refresh_all()
+        path = filedialog.asksaveasfilename(title="Export launcher readiness report", defaultextension=".md", filetypes=(("Markdown files", "*.md"), ("All files", "*.*")))
+        if not path:
+            return
+        write_markdown_report(path, self.profile, self.analysis)
+        self._log("Exported readiness report: " + str(path))
+        messagebox.showinfo("Report exported", "Report exported to:\n" + str(path))
 
     def _step_once(self) -> None:
         if not self._simulation_allowed():
@@ -309,10 +397,10 @@ class LauncherBuilderGui(tk.Tk):
         self._log("Simulation reset")
 
     def _simulation_allowed(self) -> bool:
-        self._refresh_readiness()
-        if not self.readiness["ready"]:
-            messagebox.showwarning("Simulation locked", "Complete all missing launcher hardware fields before running the simulator.")
-            self.notebook.select(self.builder_tab)
+        self._refresh_all()
+        if not self.analysis.simulation_ready:
+            messagebox.showwarning("Simulation locked", "Resolve missing fields and blocking launcher analysis issues before running the simulator.")
+            self.notebook.select(self.analysis_tab)
             return False
         return True
 
@@ -320,7 +408,7 @@ class LauncherBuilderGui(tk.Tk):
         canvas = self.overview_canvas
         canvas.delete("all")
         width = max(canvas.winfo_width(), 900)
-        height = 210
+        height = 220
         canvas.create_text(20, 18, anchor="w", fill="#e5e7eb", font=("Segoe UI", 14, "bold"), text="Launcher Readiness Flow")
 
         sections = list(REQUIRED_FIELDS.keys())
@@ -350,7 +438,7 @@ class LauncherBuilderGui(tk.Tk):
         width = max(canvas.winfo_width(), 900)
         height = max(canvas.winfo_height(), 420)
         canvas.create_text(20, 22, anchor="w", fill="#e5e7eb", font=("Segoe UI", 16, "bold"), text="Launcher Focused Visual Simulation")
-        canvas.create_text(20, 50, anchor="w", fill="#94a3b8", text="The scenario remains locked until the user completes the hardware definition.")
+        canvas.create_text(20, 50, anchor="w", fill="#94a3b8", text="The scenario remains locked until the launcher profile passes readiness and analysis checks.")
 
         base_y = height - 90
         canvas.create_rectangle(80, base_y - 30, 300, base_y + 30, fill="#1f2937", outline="#64748b", width=2)
@@ -368,10 +456,12 @@ class LauncherBuilderGui(tk.Tk):
             canvas.create_rectangle(vx - 8, vy - 8, vx + 8, vy + 8, fill="#22c55e", outline="")
             canvas.create_text(vx + 12, vy, anchor="w", fill="#bbf7d0", text="sim object")
 
-        if not self.readiness["ready"]:
-            canvas.create_rectangle(320, 150, width - 80, 260, fill="#7f1d1d", outline="#ef4444", width=2)
+        if not self.analysis.simulation_ready:
+            canvas.create_rectangle(320, 150, width - 80, 285, fill="#7f1d1d", outline="#ef4444", width=2)
             canvas.create_text(340, 180, anchor="w", fill="#fee2e2", font=("Segoe UI", 14, "bold"), text="Simulation Locked")
-            canvas.create_text(340, 215, anchor="w", fill="#fecaca", text="Complete the missing launcher hardware fields before running the system simulation.")
+            canvas.create_text(340, 215, anchor="w", fill="#fecaca", text="Complete missing data and resolve blocking analysis issues first.")
+            first_issue = self.analysis.blocking_issues[0] if self.analysis.blocking_issues else "No blocking issue text available."
+            canvas.create_text(340, 248, anchor="w", fill="#fecaca", text="First issue: " + first_issue[:90])
 
     def _log(self, message: str) -> None:
         if hasattr(self, "log_box"):
