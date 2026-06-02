@@ -142,8 +142,7 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
             replay_path = Path(str(status["path"]))
             self.propnav_trajectory = parse_txyz_file(replay_path)
             self.selected_propnav_replay = parse_named_propnav_file(replay_path)
-            if hasattr(self, "sim_canvas"):
-                self._draw_simulation_scene(self.sim_state)
+            self._redraw_simulation_if_ready()
 
         replay_text = (
             f"Case ID: {case.case_id}\n"
@@ -174,6 +173,19 @@ class PropNavSimulationGui(MatrixFirstLauncherGui):
         self._set_text(self.propnav_status_box, replay_text)
         self._set_text(self.propnav_metadata_box, json.dumps(metadata, indent=2, sort_keys=True))
         self._set_text(self.propnav_source_box, source_text)
+
+    def _redraw_simulation_if_ready(self) -> None:
+        if not hasattr(self, "sim_canvas"):
+            return
+        if hasattr(self, "sim_state"):
+            self._draw_simulation_scene(self.sim_state)
+            return
+        if hasattr(self, "visual_state"):
+            self._draw_simulation_scene(self.visual_state)
+            return
+        if hasattr(self, "simulation_state"):
+            self._draw_simulation_scene(self.simulation_state)
+            return
 
     @staticmethod
     def _build_track_summary_text(replay: PropNavNamedReplay | None) -> str:
